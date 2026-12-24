@@ -47,7 +47,7 @@ function rpc(method,params){
        if(msg.id===2)end(false,msg.result);
      }catch{end(true)}
    });
-   send(1,'initialize',{clientInfo:{name:'jimbot',title:'JimBot',version:'0.2.0'}});
+   send(1,'initialize',{clientInfo:{name:'watdex',title:'Watdex',version:'0.8.2'}});
  });
 }
 function brief(s,n){

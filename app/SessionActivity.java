@@ -186,7 +186,7 @@ public class SessionActivity extends Activity {
     }
     void error(String op,String why){
         open("error","",false,false);
-        if("pair".equals(why))notice("기기 인증 필요","노트북에서\nJimBot-Pair.cmd 실행");
+        if("pair".equals(why))notice("기기 인증 필요","노트북에서\nWatdex-Pair.cmd 실행");
         else if(op.equals("queue"))notice("전송 확인 필요","다시 보내기 전에 PC의 대기열을 확인해 줘.");
         else if("refresh".equals(why))notice("목록이 변경됨","새로고침 후 작업을 다시 골라 줘.");
         else if("busy".equals(why))notice("요청 처리 중","잠시 뒤에 새로고침해 줘.");

@@ -43,7 +43,7 @@ function makeServer(play = bell, route = require('./session.cjs').controller()) 
 }
 if(require.main===module){
   const server=makeServer();
-  server.on('error',e=>{console.error('JimBot: '+e.code);process.exitCode=1});
-  server.listen(port,'127.0.0.1',()=>console.log('JimBot ready. Press Ctrl+C to stop.'));
+  server.on('error',e=>{console.error('Watdex: '+e.code);process.exitCode=1});
+  server.listen(port,'127.0.0.1',()=>console.log('Watdex ready. Press Ctrl+C to stop.'));
 }
 module.exports={makeServer};

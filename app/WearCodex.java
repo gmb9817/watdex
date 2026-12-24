@@ -74,7 +74,7 @@ public class WearCodex extends SessionActivity {
             @Override public void onOpen(WebSocket s,Response r){runOnUiThread(()->{
                 if(s!=ws||isDestroyed())return;
                 connected=true;
-                rpc("initialize",obj("clientInfo",obj("name","jimbot","title","JimBot","version","0.8.0")),x->{
+                rpc("initialize",obj("clientInfo",obj("name","watdex","title","Watdex","version","0.8.2")),x->{
                     ws.send(obj("method","initialized","params",obj()).toString());account();
                 });
             });}

@@ -10,12 +10,12 @@ function owner(){
 }
 (async()=>{
   const pid=owner();
-  if(!pid){console.log('실행 중인 짐봇 연결 프로그램이 없어요.');return;}
+  if(!pid){console.log('실행 중인 Watdex 연결 프로그램이 없어요.');return;}
   const r=await fetch('http://127.0.0.1:37841/v1/status',{headers:{'X-JimBot':key},redirect:'error',signal:AbortSignal.timeout(3000)});
   const j=r.ok?await r.json():{};
   const exe=execFileSync(path.join(system,'tasklist.exe'),['/fi','PID eq '+pid,'/fo','csv','/nh'],{encoding:'utf8',windowsHide:true});
-  if(j.name!=='JimBot'||j.v!==1||!/^"node\.exe",/i.test(exe.trim())||pid!==owner())throw Error('짐봇 연결 프로그램을 확인할 수 없어 종료하지 않았어요.');
-  if(process.argv.includes('--check')){console.log('JimBot verified');return;}
+  if(j.name!=='JimBot'||j.v!==1||!/^"node\.exe",/i.test(exe.trim())||pid!==owner())throw Error('Watdex 연결 프로그램을 확인할 수 없어 종료하지 않았어요.');
+  if(process.argv.includes('--check')){console.log('Watdex verified');return;}
   process.kill(pid,'SIGTERM');
-  console.log('짐봇 PC 연결 프로그램을 종료했어요.');
+  console.log('Watdex PC 연결 프로그램을 종료했어요.');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -21,7 +21,9 @@ if [ "$1" = "stop" ]; then
 fi
 if [ "$1" != "start" ]; then exit 1; fi
 if ! running; then
-    cat /apex/com.android.conscrypt/cacerts/* | sed -n '/^-----BEGIN CERTIFICATE-----/,/^-----END CERTIFICATE-----/p' >"$base/tmp/android-ca.pem"
+    certs=/apex/com.android.conscrypt/cacerts
+    [ -d "$certs" ] || certs=/system/etc/security/cacerts
+    cat "$certs"/* | sed -n '/^-----BEGIN CERTIFICATE-----/,/^-----END CERTIFICATE-----/p' >"$base/tmp/android-ca.pem"
     [ -s "$base/tmp/android-ca.pem" ] || exit 1
     export SSL_CERT_FILE="$base/tmp/android-ca.pem" CODEX_CA_CERTIFICATE="$base/tmp/android-ca.pem"
     dd if=/dev/urandom bs=32 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n' >"$base/session"

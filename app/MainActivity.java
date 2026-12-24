@@ -193,7 +193,7 @@ public final class MainActivity extends Activity {
                 if(ticket!=sequence||isDestroyed())return;
                 busy=false;online=r!=0;ram=m;minutes=t;
                 if(page.equals("home")){ info.setText(link());return; }
-                if(r==0)show("retry","연결 안 됨","PC를 확인해 줘","짐봇 연결 프로그램 실행","다시 연결");
+                if(r==0)show("retry","연결 안 됨","PC를 확인해 줘","Watdex 연결 프로그램 실행","다시 연결");
                 else if(r!=200)show("retry","신호음",r==429?"잠깐만":"재생 실패",r==429?"5초 뒤에 다시 시도해 줘":"PC 소리 설정을 확인해 줘","PC 상태");
                 else if(bell)show("retry","노트북 찾기","재생 요청 완료","소리는 PC 음량을 따라가","PC 상태");
                 else show("status","PC 상태","메모리 "+ram+"%","켜진 지 "+(minutes/60)+"시간 "+(minutes%60)+"분","노트북 찾기");

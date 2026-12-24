@@ -1,12 +1,12 @@
 # Watdex
 
-**Run Codex CLI on a Galaxy Watch7.** Dictate a question, come back to the same thread later, and let Codex work on files stored on your wrist.
+**Codex CLI for Galaxy Watch (Wear OS).** Dictate a question, come back to the same thread later, and let Codex work on files stored on your wrist.
 
-[한국어 사용 안내](docs/guide.ko.md) · [Installation](#installation) · [Battery](#battery) · [Security](#security) · [MIT](LICENSE)
+[한국어 사용 안내](docs/guide.ko.md) · [Compatibility](#compatibility) · [Installation](#installation) · [Battery](#battery) · [Security](#security) · [MIT](LICENSE)
 
-![Watdex on a Galaxy Watch7 showing the home screen, threads with live status, and a formatted reply](screens/watdex.png)
+![Watdex on Galaxy Watch showing the home screen, threads with live status, and a formatted reply](screens/watdex.png)
 
-*Rendered on a 432 × 432 Galaxy Watch7 using sample conversations. The launcher name is currently 짐봇 (JimBot). The interface and speech prompts are in Korean.*
+*Rendered on Galaxy Watch7 at 432 × 432 with sample conversations. The app is listed as Watdex. Its interface and speech prompts are in Korean.*
 
 Watdex is an independent experiment for Wear OS. The watch runs OpenAI's Codex CLI and its tools. Model inference still uses OpenAI over the internet. A computer sets up the watch and starts the runtime after a reboot. Once running, watch conversations work with the computer asleep.
 
@@ -14,7 +14,7 @@ Watdex is an independent experiment for Wear OS. The watch runs OpenAI's Codex C
 
 | | Watch · 워치 대화 | Laptop · 노트북 |
 | --- | --- | --- |
-| Where Codex runs | Galaxy Watch7 | Windows PC |
+| Where Codex runs | Galaxy Watch | Windows PC |
 | Conversations | Persistent threads on the watch | Recent threads from the PC's current account |
 | Actions | Voice, keyboard, Markdown replies and local files | Read replies and queue a confirmed instruction |
 | Connection | Internet and a running watch runtime | Awake PC, local bridge and ADB reverse |
@@ -28,9 +28,17 @@ The two histories stay separate. The watch uses ChatGPT device sign-in. It does 
 3. To try a local write, review [Full Access](#security) first. Ask **“달린 거리 5.2km를 run.txt에 저장하고 다시 읽어 줘.”** Open **워치 파일** to check the result. The file editor also supports manual edits with a preview.
 4. Long-press a file or thread to delete it. Confirm the name before tapping **삭제**. Deleting a thread leaves its files in place.
 
-## Installation
+## Compatibility
 
-**Tested hardware** · Galaxy Watch7 LTE **SM-L305N**, Wear OS, API 37. The supplied installer targets this model only. Its Android shell reports `armv8l`, but the kernel ran the standalone AArch64 musl executables. Other watches and firmware are untested.
+| Device | Status |
+| --- | --- |
+| Galaxy Watch7 LTE, SM-L305N, API 37 | Tested on hardware, including local file edits and reconnecting after idle |
+| Other Galaxy Watch models running Wear OS | Experimental. Check the watch and firmware before installing. |
+| Tizen watches or Android API below 33 | Unsupported |
+
+The [Galaxy Watch family spans multiple Wear OS versions](https://www.samsung.com/us/support/answer/ANS10003348/). The model name alone cannot confirm compatibility. The installer checks for a Samsung watch, Android API 33 or later, an ARMv8 shell (`armv8l` or `aarch64`) and a system certificate directory. The kernel must also run standalone AArch64 musl binaries from the ADB shell. The tested watch reports `armv8l` and passes that runtime check.
+
+## Installation
 
 **Build host** · Windows, PowerShell 7, JDK 17, Android SDK Platform 36, Build Tools 36.0.0, Platform-Tools, Node.js 22 and Git. Set `JAVA_HOME` and `ANDROID_HOME`. Put `adb.exe` on PATH. Use a trusted network and a watch you control.
 
@@ -42,7 +50,7 @@ Set-Location watdex
 .\build.ps1
 ```
 
-The build downloads five pinned JARs from Maven Central, checks SHA-256, compiles the app, verifies its signature and runs the tests. It creates a local signing identity and a personal bridge key on first use. Keep `.local/`, `pc/link.key` and `JimBot.apk` private. Keep a secure backup of your signing material for updates.
+The build downloads five pinned JARs from Maven Central, checks SHA-256, compiles the app, verifies its signature and runs the tests. It creates a local signing identity and a personal bridge key on first use. Keep `.local/`, `pc/link.key` and `Watdex.apk` private. Keep a secure backup of your signing material for updates.
 
 ### 2. Pair the watch
 
@@ -56,10 +64,15 @@ adb devices -l
 
 ### 3. Install on a fresh device
 
-Use the connected device identifier shown by ADB. The first command below checks the model and reports whether a runtime already exists. The second installs the APK and starts Codex.
+Use the connected device identifier shown by ADB. Run the read-only check first. It works even before building the APK and reports whether a runtime already exists.
 
 ```powershell
 .\install.ps1 -Serial 'WATCH_IP:CONNECT_PORT' -CheckOnly
+```
+
+Passing the static checks is only a first step. On a fresh watch, the installer transfers the runtime and tests the CLI and code mode host before installing the APK. Firmware restrictions can still prevent startup.
+
+```powershell
 .\install.ps1 -Serial 'WATCH_IP:CONNECT_PORT'
 ```
 
@@ -67,17 +80,19 @@ The installer downloads [Codex 0.180.0](https://github.com/openai/codex/releases
 
 ### 4. Sign in
 
-Open **짐봇 → ChatGPT 로그인**, visit the address shown on the watch from a trusted browser, enter the device code, then tap **로그인 확인**. Enable device code authorization in your ChatGPT account if prompted. Never post the code or an authentication file in an issue.
+Open **Watdex → ChatGPT 로그인**, visit the address shown on the watch from a trusted browser, enter the device code, then tap **로그인 확인**. Enable device code authorization in your ChatGPT account if prompted. Never post the code or an authentication file in an issue.
 
 ## Daily use
+
+For updates, keep the original signing and bridge keys. Installing in place preserves your watch data and PC pairing.
 
 | Situation | What to do |
 | --- | --- |
 | Rebooted or seeing **실행 대기 중** | Reconnect ADB and run `.\Watch-Start.cmd`. This relaunches the app, so save edits first. |
 | Stop the watch runtime | Run `.\Watch-Stop.cmd`. This does not sign you out. |
-| Update only the UI | Rebuild with the original key and run `adb -s WATCH_IP:CONNECT_PORT install -r JimBot.apk`. |
-| Use PC sessions | Sign into a Windows Codex CLI with ChatGPT. Run `.\JimBot-Pair.cmd` once, then `.\JimBot-Connect.cmd` on later connections. Keep the bridge running. |
-| Stop the PC bridge | Close its console or run `.\JimBot-Stop.cmd`. |
+| Update only the UI | Rebuild with the original key and run `adb -s WATCH_IP:CONNECT_PORT install -r Watdex.apk`. |
+| Use PC sessions | Sign into a Windows Codex CLI with ChatGPT. Run `.\Watdex-Pair.cmd` once, then `.\Watdex-Connect.cmd` on later connections. Keep the bridge running. |
+| Stop the PC bridge | Close its console or run `.\Watdex-Stop.cmd`. |
 
 The optional bridge requires a Windows Codex CLI with `app-server` and `queue`. Set `CODEX_PATH` to a full executable path if discovery fails. The bridge binds to loopback port 37841. Never expose it to the public internet.
 
@@ -91,7 +106,7 @@ On the test watch, the UI socket and local HTTPS relay both closed in the backgr
 
 > **Full Access is optional and high risk.** New installs default to read-only chat. **기기 설정 → 대화 권한 → 전체 접근** requests `danger-full-access` with `approvalPolicy=never`. Commands can change files and settings accessible to the Android shell, including paths outside the project, without another confirmation. The shell has no root access. Changing modes does not undo commands already running.
 
-- **Local data** lives under `/data/local/tmp/jimbot-codex-0180/`. The `home` directory can contain sign-in credentials and history. The `project` directory holds watch files. These are temporary, shell-accessible paths. A device reset or cleanup can remove them. Uninstalling the APK alone can leave them behind.
+- **Local data** lives in the [watch runtime directory](native/on-watch.sh) under `/data/local/tmp/`. The `home` directory can contain sign-in credentials and history. The `project` directory holds watch files. These are temporary, shell-accessible paths. A device reset or cleanup can remove them. Uninstalling the APK alone can leave them behind.
 - **Network** uses an authenticated local Codex WebSocket on port 38490 and a local HTTPS tunnel on 38491. The tunnel limits its own destinations. Full-access commands are not confined to this tunnel. Prompts and tool output can reach the model provider.
 - **Access** should be limited to trusted devices. Use a watch lock, disable wireless debugging when no longer needed, and revoke credentials and remove runtime data before handing the watch to someone else. The optional PC bridge requires debugging to remain connected.
 
@@ -104,7 +119,7 @@ On the test watch, the UI socket and local HTTPS relay both closed in the backgr
 | [pc/](pc/) | Optional loopback bridge for Windows sessions |
 | [tests/](tests/) | Power policy, Markdown, voice commands, bridge checks and offline preview |
 
-Run `.\build.ps1` for the full checks. Use `.\build.ps1 -Preview` to build the separate, network-free sample renderer. For custom SDK layouts, set `JIMBOT_JDK`, `JIMBOT_TOOLS`, `JIMBOT_ANDROID_JAR` or `JIMBOT_ADB`.
+Run `.\build.ps1` for the full checks. Use `.\build.ps1 -Preview` to build the separate, network-free sample renderer. For custom SDK layouts, set `WATDEX_JDK`, `WATDEX_TOOLS`, `WATDEX_ANDROID_JAR` or `WATDEX_ADB`.
 
 ## License
 

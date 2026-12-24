@@ -3,10 +3,10 @@ $ErrorActionPreference='Stop'
 $src=$PSScriptRoot
 $work=Join-Path $src '.local'
 $android=if ($env:ANDROID_HOME) {$env:ANDROID_HOME} else {Join-Path $env:LOCALAPPDATA 'Android\Sdk'}
-$env:JAVA_HOME=if ($env:JIMBOT_JDK) {$env:JIMBOT_JDK} else {$env:JAVA_HOME}
+$env:JAVA_HOME=if ($env:WATDEX_JDK) {$env:WATDEX_JDK} else {$env:JAVA_HOME}
 if(!$env:JAVA_HOME){throw 'Set JAVA_HOME to a JDK 17 installation.'}
-$bt=if ($env:JIMBOT_TOOLS) {$env:JIMBOT_TOOLS} else {Join-Path $android 'build-tools\36.0.0'}
-$sdk=if ($env:JIMBOT_ANDROID_JAR) {$env:JIMBOT_ANDROID_JAR} else {Join-Path $android 'platforms\android-36\android.jar'}
+$bt=if ($env:WATDEX_TOOLS) {$env:WATDEX_TOOLS} else {Join-Path $android 'build-tools\36.0.0'}
+$sdk=if ($env:WATDEX_ANDROID_JAR) {$env:WATDEX_ANDROID_JAR} else {Join-Path $android 'platforms\android-36\android.jar'}
 foreach($file in @("$bt\aapt2.exe",$sdk,"$env:JAVA_HOME\bin\javac.exe")){
  if(!(Test-Path -LiteralPath $file)){throw "Missing build dependency $file"}
 }
@@ -28,10 +28,10 @@ function Get-BuildToken($file) {
 $link=if($Preview){'0'*48}else{Get-BuildToken "$src\pc\link.key"}
 if ($link -notmatch '^[0-9a-f]{48}$') {throw 'Bad key'}
 [IO.File]::WriteAllText("$b\Link.java",'package dev.jimbot.watch; final class Link { static final String KEY="'+$link+'"; }')
-$env:JIMBOT_SIGN_PASS=Get-BuildToken "$work\watch-sign-pass"
+$env:WATDEX_SIGN_PASS=Get-BuildToken "$work\watch-sign-pass"
 try {
  if (!(Test-Path -LiteralPath "$work\jimbot.p12")){
-  Invoke-BuildStep "$java\keytool.exe" -genkeypair -keystore "$work\jimbot.p12" -alias jimbot -keyalg RSA -keysize 2048 -validity 7300 '-storepass:env' JIMBOT_SIGN_PASS -dname "CN=JimBot Local" -noprompt
+  Invoke-BuildStep "$java\keytool.exe" -genkeypair -keystore "$work\jimbot.p12" -alias watdex -keyalg RSA -keysize 2048 -validity 7300 '-storepass:env' WATDEX_SIGN_PASS -dname "CN=Watdex Local" -noprompt
  }
  Invoke-BuildStep "$bt\aapt2.exe" compile --dir "$src\app\res" -o "$b\res.zip"
  $manifest=if($Preview){"$src\tests\AndroidManifest.xml"}else{"$src\app\AndroidManifest.xml"}
@@ -55,13 +55,13 @@ try {
  Invoke-BuildStep "$java\jar.exe" uf "$b\watch.apk" -C "$b\dex" classes.dex
  Invoke-BuildStep "$java\jar.exe" uf "$b\watch.apk" -C $src LICENSE -C $src THIRD_PARTY.md -C $src licenses
  Invoke-BuildStep "$bt\zipalign.exe" -f -p 4 "$b\watch.apk" "$b\aligned.apk"
- Invoke-BuildStep "$java\java.exe" -jar "$bt\lib\apksigner.jar" sign --ks "$work\jimbot.p12" --ks-pass env:JIMBOT_SIGN_PASS --v4-signing-enabled false --out "$b\signed.apk" "$b\aligned.apk"
+ Invoke-BuildStep "$java\java.exe" -jar "$bt\lib\apksigner.jar" sign --ks "$work\jimbot.p12" --ks-pass env:WATDEX_SIGN_PASS --v4-signing-enabled false --out "$b\signed.apk" "$b\aligned.apk"
  Invoke-BuildStep "$java\java.exe" -jar "$bt\lib\apksigner.jar" verify --verbose "$b\signed.apk"
  Invoke-BuildStep "$java\javac.exe" -encoding UTF-8 -classpath "$b\classes" -d "$b" "$src\tests\PowerTest.java"
  Invoke-BuildStep "$java\java.exe" -cp "$b;$b\classes" dev.jimbot.watch.PowerTest
  Invoke-BuildStep "$java\javac.exe" -encoding UTF-8 -d "$b" "$src\app\Commands.java" "$src\tests\CommandTest.java"
  Invoke-BuildStep "$java\java.exe" -cp "$b" dev.jimbot.watch.CommandTest
- Invoke-BuildStep node.exe --test "$src\tests\bridge.test.cjs"
- if($Preview){Copy-Item "$b\signed.apk" "$work\JimBot-preview.apk" -Force}
- else{Copy-Item "$b\signed.apk" "$src\JimBot.apk" -Force}
-}finally{Remove-Item Env:JIMBOT_SIGN_PASS -ErrorAction SilentlyContinue}
+ Invoke-BuildStep node.exe --test "$src\tests\bridge.test.cjs" "$src\tests\watch.test.cjs"
+ if($Preview){Copy-Item "$b\signed.apk" "$work\Watdex-preview.apk" -Force}
+ else{Copy-Item "$b\signed.apk" "$src\Watdex.apk" -Force}
+}finally{Remove-Item Env:WATDEX_SIGN_PASS -ErrorAction SilentlyContinue}
