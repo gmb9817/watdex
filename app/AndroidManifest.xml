@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.jimbot.watch" android:versionCode="9" android:versionName="0.8.0">
+    <uses-feature android:name="android.hardware.type.watch" android:required="true"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:label="짐봇" android:icon="@drawable/bot"
+        android:allowBackup="false" android:networkSecurityConfig="@xml/network"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
+        <activity android:name=".MainActivity" android:exported="false"/>
+        <activity android:name=".PairActivity" android:exported="true" android:permission="android.permission.DUMP" android:excludeFromRecents="true"/>
+        <activity android:name=".SessionActivity" android:exported="false"/>
+        <activity android:name=".WatchPair" android:exported="true" android:permission="android.permission.DUMP" android:excludeFromRecents="true"/>
+        <activity android:name=".WearCodex" android:exported="true" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
