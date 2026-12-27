@@ -40,6 +40,24 @@ The [Galaxy Watch family spans multiple Wear OS versions](https://www.samsung.co
 
 ## Installation
 
+### Windows installer
+
+If you have **Watdex-Setup-0.9.2.exe**, open it on Windows 10/11 x64. It includes the standalone APK. You do not need an IDE, Java, Node.js or a developer account. The installer UI is in Korean. This is an experimental, unsigned Windows application. Verify the source before running it.
+
+1. Put the watch and computer on the same Wi-Fi. Follow [Samsung's setup guide](https://developer.samsung.com/health/sensor/guide/connect-watch.html) to enable ADB and wireless debugging.
+2. Choose **워치 찾기**. For a first connection, enter the pairing address and code locally. Use the address from the main wireless debugging page for the connection step. The ports can differ.
+3. Check the model, choose **Watdex 설치**, then sign in on the watch. Keep the installer for **재부팅 후 다시 실행** after a reboot. The installer verifies Google Platform-Tools and official Codex archives by SHA-256. It caches these downloads under the Windows user's local application data.
+
+The standalone build supports on-watch chats, files and Watch MCP. The optional PC bridge needs a personal build. **Never distribute a personal installer or APK.** Update using the same signing identity. Switching builds does not convert their signatures.
+
+### Watch MCP
+
+Open **기기 설정 → 대화 권한 → 전체 접근** after reviewing [Security](#security). Under **기기 설정 → Watch MCP**, allow calendar access and select a writable calendar to save events directly. Alternatively, use an available calendar editor and tap Save there. In a new watch chat, try “내일 오후 3시부터 4시까지 회의 추가해 줘” or “다음 오전 7시에 기상 알람 맞춰 줘”.
+
+The local MCP server on loopback port 38492 uses a process-specific header and runs with Full Access. It exposes `watch_time`, `add_calendar_event` and `set_alarm`. Review the time and title on the watch before confirming. Only the next occurrence of a clock time is supported for alarms. Check the Clock app for the final result. Calendar writes depend on a writable provider or an event editor. Some watches have neither. A local save does not verify cloud sync. The 0.9 installer and scheduling integrations still need hardware validation.
+
+### Building from source
+
 **Build host** · Windows, PowerShell 7, JDK 17, Android SDK Platform 36, Build Tools 36.0.0, Platform-Tools, Node.js 22 and Git. Set `JAVA_HOME` and `ANDROID_HOME`. Put `adb.exe` on PATH. Use a trusted network and a watch you control.
 
 ### 1. Build a personal APK
@@ -50,7 +68,9 @@ Set-Location watdex
 .\build.ps1
 ```
 
-The build downloads five pinned JARs from Maven Central, checks SHA-256, compiles the app, verifies its signature and runs the tests. It creates a local signing identity and a personal bridge key on first use. Keep `.local/`, `pc/link.key` and `Watdex.apk` private. Keep a secure backup of your signing material for updates.
+The build downloads five app libraries and a test-only JSON library from Maven Central, checks SHA-256, compiles the app, verifies its signature and runs the tests. It creates a local signing identity and a personal bridge key on first use. Keep `.local/`, `pc/link.key` and `Watdex.apk` private. Keep a secure backup of your signing material for updates.
+
+For standalone distribution run `.\build.ps1 -Standalone` then `.\setup\package.ps1`. Only the resulting `.local\Watdex-Setup-0.9.2.exe` is intended for sharing. The standalone signing identity is under `.local\standalone`. The packaging script uses the Windows .NET Framework x64 C# compiler. For a private PC-linked build use `.\build.ps1` and `.\setup\package.ps1 -Personal`.
 
 ### 2. Pair the watch
 

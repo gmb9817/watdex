@@ -1,0 +1,65 @@
+<WatchFace width="432" height="432">
+    <BitmapFonts>
+        <BitmapFont name="Dial">
+            <Character name="0" resource="digit_0" width="76" height="116"/>
+            <Character name="1" resource="digit_1" width="76" height="116"/>
+            <Character name="2" resource="digit_2" width="76" height="116"/>
+            <Character name="3" resource="digit_3" width="76" height="116"/>
+            <Character name="4" resource="digit_4" width="76" height="116"/>
+            <Character name="5" resource="digit_5" width="76" height="116"/>
+            <Character name="6" resource="digit_6" width="76" height="116"/>
+            <Character name="7" resource="digit_7" width="76" height="116"/>
+            <Character name="8" resource="digit_8" width="76" height="116"/>
+            <Character name="9" resource="digit_9" width="76" height="116"/>
+            <Character name=":" resource="colon" width="28" height="116"/>
+        </BitmapFont>
+    </BitmapFonts>
+    <Scene backgroundColor="#000000">
+        <PartImage x="0" y="0" width="432" height="432" name="Minute track">
+            <Variant mode="AMBIENT" target="alpha" value="0"/>
+            <Image resource="track"/>
+        </PartImage>
+        <PartText x="66" y="54" width="300" height="52" name="Local date">
+            <Variant mode="AMBIENT" target="alpha" value="0"/>
+            <Text align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="26" weight="MEDIUM" color="#CCDBD8">
+                    <Template>%s월 %s일  %s<Parameter expression="[MONTH]"/><Parameter expression="[DAY]"/><Parameter expression="[DAY_OF_WEEK_S]"/></Template>
+                </Font>
+            </Text>
+        </PartText>
+        <DigitalClock x="0" y="116" width="432" height="116">
+            <Variant mode="AMBIENT" target="alpha" value="115"/>
+            <Variant mode="AMBIENT" target="y" value="158"/>
+            <TimeText x="0" y="0" width="432" height="116" format="hh:mm" hourFormat="24" align="CENTER">
+                <BitmapFont family="Dial" size="116"/>
+            </TimeText>
+        </DigitalClock>
+        <PartImage x="112" y="254" width="96" height="96" name="Open Watdex">
+            <Variant mode="AMBIENT" target="alpha" value="0"/>
+            <ScreenReader stringId="open_watdex"/>
+            <Image resource="watdex"/>
+            <Launch target="dev.jimbot.watch/dev.jimbot.watch.WearCodex"/>
+        </PartImage>
+        <PartImage x="224" y="254" width="96" height="96" name="Watdex voice">
+            <Variant mode="AMBIENT" target="alpha" value="0"/>
+            <ScreenReader stringId="speak"/>
+            <Image resource="voice"/>
+            <Launch target="dev.jimbot.watch/dev.jimbot.watch.QuickVoice"/>
+        </PartImage>
+        <PartDraw x="169" y="371" width="19" height="8" name="Charge">
+            <Variant mode="AMBIENT" target="alpha" value="0"/>
+            <Rectangle x="0" y="0" width="19" height="8">
+                <Transform target="width" value="[BATTERY_PERCENT] * 0.19"/>
+                <Fill color="#88EECD"/>
+            </Rectangle>
+        </PartDraw>
+        <PartText x="190" y="354" width="78" height="42" name="Watch battery">
+            <Variant mode="AMBIENT" target="alpha" value="0"/>
+            <Text align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#A3B2AF">
+                    <Template>%s%%<Parameter expression="[BATTERY_PERCENT]"/></Template>
+                </Font>
+            </Text>
+        </PartText>
+    </Scene>
+</WatchFace>

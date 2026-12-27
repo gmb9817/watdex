@@ -8,6 +8,23 @@ import java.util.concurrent.atomic.AtomicBoolean;
 // The musl build has no Android DNS resolver. Resolve only known Codex HTTPS destinations
 // using Android's resolver. The official CLI owns TLS and verifies the remote certificate.
 final class WatchNet implements AutoCloseable {
+    // System screens can destroy the Activity while a tool is running. The relay
+    // holds no Activity references. Hand it to the next screen or expire it.
+    private static WatchNet saved;
+    private static final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Runnable expire=()->{if(saved!=null){saved.close();saved=null;}};
+    static void retain(WatchNet net){
+        if(net==null)return;
+        main.removeCallbacks(expire);
+        if(saved!=null&&saved!=net)saved.close();
+        saved=net;main.postDelayed(expire,600000);
+    }
+    static WatchNet acquire(){
+        main.removeCallbacks(expire);
+        WatchNet net=saved;saved=null;
+        if(net==null){net=new WatchNet();net.start();}
+        return net;
+    }
     private final ExecutorService jobs=Executors.newCachedThreadPool();
     private final Semaphore capacity=new Semaphore(6);
     private final AtomicBoolean closed=new AtomicBoolean();

@@ -15,6 +15,20 @@ final class WatchChat {
     boolean active;
     private String id="",title="",pending="",runningId="",streamItem="";
     private boolean waiting;
+    private final TurnActivity activity=new TurnActivity();
+    private TextView stage,history;
+    private final Runnable tick=this::drawActivity;
+    private long now(){return System.currentTimeMillis();}
+    private void drawActivity(){
+        a.handler.removeCallbacks(tick);
+        if(!a.foreground||!waiting||!"chat".equals(a.page)||stage==null)return;
+        long t=now();
+        stage.setText(activity.label(t)+"  ·  "+activity.elapsed(t));
+        String rows=activity.timeline();
+        history.setVisibility(rows.isEmpty()?View.GONE:View.VISIBLE);
+        history.setText(rows);
+        a.handler.postDelayed(tick,a.saver()?5000:2000);
+    }
     private boolean redraw;
     private final Map<String,JSONObject> states=new HashMap<>();
     private final Map<String,TextView> subtitles=new HashMap<>();
@@ -22,17 +36,25 @@ final class WatchChat {
     private final Map<String,String> times=new HashMap<>();
     private final Runnable check=this::checkProgress;
     private void checkProgress(){
-        if(a.foreground&&active&&waiting&&"chat".equals(a.page)&&!id.isEmpty()&&!a.isDestroyed())loadPage();
+        if(!a.foreground||!active||!waiting||!"chat".equals(a.page)||id.isEmpty()||a.isDestroyed())return;
+        String tid=id;
+        a.inspect("thread/read",obj("threadId",tid,"includeTurns",false),out->{
+            if(!waiting||!id.equals(tid)||!"chat".equals(a.page))return;
+            JSONObject state=out.getJSONObject("thread").getJSONObject("status");
+            a.observeStatus(tid,state);activity.status(state,now());
+            if(!"active".equals(field(state,"type")))loadPage();else drawActivity();
+        });
+        watchdog();
     }
     boolean busy(){return waiting;}
     void hidden(){
-        a.handler.removeCallbacks(paintDelta);a.handler.removeCallbacks(check);
+        a.handler.removeCallbacks(paintDelta);a.handler.removeCallbacks(check);a.handler.removeCallbacks(tick);
     }
     void visible(){
         if(!active)return;
         if("chat".equals(a.page)){
             if(redraw){redraw=false;loadPage();}
-            else if(waiting&&!id.isEmpty()){if(partial.length()>0)paint();watchdog();}
+            else if(waiting&&!id.isEmpty()){paint();drawActivity();checkProgress();}
         }
     }
     boolean restore(String screen){
@@ -45,7 +67,10 @@ final class WatchChat {
     private AnswerView streaming;
     private final Runnable paintDelta=this::paint;
     private void paint(){
-        if(a.foreground&&streaming!=null&&waiting&&"chat".equals(a.page))streaming.show(partial.toString());
+        if(a.foreground&&streaming!=null&&waiting&&"chat".equals(a.page)){
+            streaming.setVisibility(partial.length()==0?View.GONE:View.VISIBLE);
+            if(partial.length()>0)streaming.show(partial.toString());
+        }
     }
     private final StringBuilder partial=new StringBuilder();
     private int loadId;
@@ -139,14 +164,15 @@ final class WatchChat {
         return row;
     }
     private void status(String tid,JSONObject state){
+        a.observeStatus(tid,state);
         TextView sub=subtitles.get(tid);if(sub==null)return;
         String type=state==null?"":field(state,"type");
         states.put(tid,state);
         boolean live="active".equals(type),error="systemError".equals(type);
         int color=live?BLUE:error?0xffffb293:SECOND;
         String stage=live?"작업 중":error?"오류":"";
-        JSONArray flags=live?state.optJSONArray("activeFlags"):null;
-        if(flags!=null&&flags.length()>0)stage="응답 대기";
+        String flag=TurnActivity.waitingFor(state);
+        if(live&&!flag.isEmpty())stage=flag;
         sub.setTextColor(color);sub.setText((stage.isEmpty()?"":stage+"  ·  ")+times.get(tid));
         FrameLayout glyph=glyphs.get(tid);
         glyph.removeAllViews();glyph.addView(a.new Icon(live?"live":"chat",color,27),-1,-1);
@@ -173,9 +199,16 @@ final class WatchChat {
     }
     private JSONObject options(boolean resume){
         boolean full=a.fullAccess();
+        a.updateMcp();
         JSONObject params=obj("cwd",WearCodex.DIR,"sandbox",full?"danger-full-access":"read-only",
             "approvalPolicy","never","developerInstructions",full?FULL_INSTRUCTIONS:INSTRUCTIONS);
         try{
+            if(full&&a.mcp!=null){
+                params.put("config",a.mcp.config());
+                params.put("developerInstructions",FULL_INSTRUCTIONS+" For calendar events and alarms use only watch MCP, never shell commands. Call watch_time first. Resolve dates in the watch time zone. Ask for ambiguous times. Default event duration is 1 hour unless specified. Only schedule on explicit user request. Respect cancellation. Do not retry or claim a save when an editor was opened or a request was merely dispatched.");
+            }
+            if(full)params.put("developerInstructions",params.getString("developerInstructions")+
+                " For multi-step tasks briefly explain the next action and its purpose in user-facing commentary before tools. Give concise progress updates at milestones or when blocked. Do not expose private reasoning. Distinguish opening an app from actually completing the action. If a message may have been sent, never send it again without checking.");
             if(resume)params.put("threadId",id).put("excludeTurns",true);
             else params.put("ephemeral",false);
         }catch(JSONException e){throw new IllegalArgumentException(e);}
@@ -198,6 +231,8 @@ final class WatchChat {
             if(!modeConfirmed(out))return;
             JSONObject t=out.getJSONObject("thread");
             if(!id.equals(t.getString("id"))){failed("thread/resume");return;}
+            a.observeStatus(id,t.optJSONObject("status"));
+            activity.begin(now());activity.status(t.optJSONObject("status"),now());
             loadPage();
         });
     }
@@ -216,11 +251,27 @@ final class WatchChat {
                 Exchange ex=parse(t);
                 if(n==0&&cursors.isEmpty()&&"inProgress".equals(ex.status)){
                     runningId=field(t,"id");waiting=true;pending=ex.question;
+                    activity.accepted(t,now());a.trackRun(id);
                     partial.setLength(0);partial.append(ex.answer);
                 }else messages.add(ex);
             }
             render();
-            if(waiting)watchdog();
+            if(waiting){watchdog();restoreTools();}
+        });
+    }
+    private void restoreTools(){
+        if(runningId.isEmpty())return;
+        String turn=runningId;
+        a.inspect("thread/items/list",obj("threadId",id,"turnId",turn,"sortDirection","desc","limit",8,
+            "deferOutput",obj()),out->{
+            if(!waiting||!turn.equals(runningId)||!activity.timeline().isEmpty())return;
+            JSONArray rows=out.getJSONArray("data");
+            for(int i=rows.length()-1;i>=0;i--){
+                JSONObject row=rows.getJSONObject(i),it=row.optJSONObject("item");
+                if(it==null||"reasoning".equals(it.optString("type"))||"agentMessage".equals(it.optString("type")))continue;
+                activity.item(it,!row.isNull("completedAtMs")||"completed".equals(it.optString("status")),now());
+            }
+            drawActivity();
         });
     }
     private Exchange parse(JSONObject turn){
@@ -258,7 +309,9 @@ final class WatchChat {
         for(Exchange ex:messages){
             question(ex.question);
             String msg=ex.answer;
-            if(msg.isEmpty())msg="failed".equals(ex.status)?"답변이 실패했어.":"interrupted".equals(ex.status)?"답변이 중단됐어.":"저장된 답변이 없어.";
+            if("failed".equals(ex.status)||"interrupted".equals(ex.status)){
+                msg+=(msg.isEmpty()?"":"\n\n")+("failed".equals(ex.status)?"답변이 실패했어.":"작업이 중단됐어.");
+            }else if(msg.isEmpty())msg="저장된 답변이 없어.";
             anchor=response(msg);
         }
         if(!cursors.isEmpty()){
@@ -267,15 +320,11 @@ final class WatchChat {
             return;
         }
         if(waiting){
-            question(pending);streaming=response(partial.length()==0?"답변 작성 중…":partial.toString());
-            anchor=streaming;
-            LinearLayout state=new LinearLayout(a);state.setGravity(Gravity.CENTER);
-            state.addView(a.new Icon("live",BLUE,27),a.p(45),a.p(40));
-            state.addView(a.text("작업 중",24,BLUE,true));
-            a.put(state,94,336,164,70);
-            View again=a.new Icon("reload",FG,30);
-            a.bind(again,"다시 확인",()->{if(!id.isEmpty()&&!runningId.isEmpty())loadPage();},PANEL,38);
-            a.put(again,272,336,70,70);
+            question(pending);
+            stage=a.line("",23,BLUE,true,9);stage.setGravity(Gravity.START);
+            history=a.line("",20,SECOND,false,5);history.setGravity(Gravity.START);
+            streaming=response(partial.toString());paint();drawActivity();anchor=stage;
+            a.dock(null,"작업 중단",false,this::stopPrompt,"reload","상태 확인",this::checkProgress);
         }else{
             if(messages.isEmpty())a.line("이어서 질문해 줘.",25,SECOND,false,25);
             replyBar("답장");
@@ -288,6 +337,22 @@ final class WatchChat {
             view.scrollTo(0,Math.min(bottom,Math.max(0,last.getTop()-a.p(6))));
         });
     }
+    private void stopPrompt(){
+        if(!waiting||runningId.isEmpty()){
+            Toast.makeText(a,"요청을 확인하는 중이야.",Toast.LENGTH_SHORT).show();return;
+        }
+        String tid=id,turn=runningId;
+        new android.app.AlertDialog.Builder(a).setTitle("작업을 중단할까?")
+            .setMessage("이미 실행한 동작과 대화 기록은 남아.")
+            .setNegativeButton("계속",null).setPositiveButton("중단",(d,w)->{
+                if(!waiting||!turn.equals(runningId)||!tid.equals(id))return;
+                activity.change("중단 요청 중",now());drawActivity();
+                a.inspect("turn/interrupt",obj("threadId",tid,"turnId",turn),out->{
+                    if(waiting&&turn.equals(runningId))a.handler.postDelayed(check,900);
+                });
+                a.handler.postDelayed(()->{if(waiting&&turn.equals(runningId))checkProgress();},4000);
+            }).show();
+    }
     void checkVoice(String msg){
         if(!a.page.equals("fresh")&&!a.page.equals("chat")&&!a.page.equals("voiceCheck"))return;
         a.open("voiceCheck","음성 확인",true,false);
@@ -299,7 +364,7 @@ final class WatchChat {
         String question=message.trim();
         if(question.isEmpty())return;
         pending=question;partial.setLength(0);streamItem="";runningId="";
-        waiting=true;boolean first=id.isEmpty();
+        waiting=true;activity.begin(now());boolean first=id.isEmpty();
         if(first)title=firstLine(question);
         render();
         if(first){
@@ -315,13 +380,15 @@ final class WatchChat {
         a.rpc("turn/start",obj("threadId",id,"approvalPolicy","never","sandboxPolicy",obj("type",policy()),
             "input",new JSONArray().put(obj("type","text","text",pending))),out->{
             JSONObject turn=out.optJSONObject("turn");
-            if(turn!=null&&waiting)runningId=field(turn,"id");
+            if(turn!=null&&waiting){
+                runningId=field(turn,"id");activity.accepted(turn,now());a.trackRun(id);drawActivity();
+            }
         });
         watchdog();
     }
     private void watchdog(){
         a.handler.removeCallbacks(check);
-        if(a.foreground&&waiting)a.handler.postDelayed(check,70000);
+        if(a.foreground&&waiting)a.handler.postDelayed(check,30000);
     }
     void event(String method,JSONObject ps){
         if("thread/status/changed".equals(method)&&"history".equals(a.page)){
@@ -331,13 +398,25 @@ final class WatchChat {
         JSONObject turn=ps.optJSONObject("turn");
         String turnId=turn==null?field(ps,"turnId"):field(turn,"id");
         if(!runningId.isEmpty()&&!turnId.isEmpty()&&!runningId.equals(turnId))return;
-        if("item/agentMessage/delta".equals(method)){
+        if("turn/started".equals(method)&&turn!=null){
+            runningId=field(turn,"id");activity.accepted(turn,now());drawActivity();
+        }else if("thread/status/changed".equals(method)){
+            activity.status(ps.optJSONObject("status"),now());drawActivity();
+        }else if("item/started".equals(method)){
+            activity.item(ps.optJSONObject("item"),false,now());drawActivity();
+        }else if("error".equals(method)){
+            activity.change(ps.optBoolean("willRetry")?"연결 재시도 중":"오류 확인 중",now());drawActivity();
+        }else if("turn/plan/updated".equals(method)){
+            activity.change("작업 계획 갱신",now());drawActivity();
+        }else if("item/agentMessage/delta".equals(method)){
+            activity.change("답변 작성 중",now());
             String item=field(ps,"itemId");
             if(!item.equals(streamItem)){partial.setLength(0);streamItem=item;}
             partial.append(ps.optString("delta",""));
             updateLive();
         }else if("item/completed".equals(method)){
             JSONObject it=ps.optJSONObject("item");
+            activity.item(it,true,now());drawActivity();
             if(it!=null&&"agentMessage".equals(it.optString("type"))){
                 partial.setLength(0);partial.append(field(it,"text"));updateLive();
             }
@@ -348,6 +427,7 @@ final class WatchChat {
             waiting=false;runningId="";pending="";streaming=null;partial.setLength(0);
             hidden();
             if(!a.foreground){redraw=true;return;}
+            if(ex.answer.isEmpty()&&"completed".equals(ex.status)){loadPage();return;}
             if(messages.size()>=6){loadPage();return;}
             messages.add(ex);render();
         }

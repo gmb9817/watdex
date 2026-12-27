@@ -20,6 +20,20 @@ public class WearCodex extends SessionActivity {
     String file="",original="",thread="",answer="",loginId="";
     boolean saving,editing;
     final WatchChat chat=new WatchChat(this);
+    final WatchQuestions questions=new WatchQuestions(this);
+    final ScheduleActions schedule=new ScheduleActions(this);
+    private static final String MCP_KEY=UUID.randomUUID().toString();
+    WatchMcp mcp;
+    void updateMcp(){
+        if(fullAccess()&&connected){
+            if(mcp==null)try{mcp=new WatchMcp(38492,MCP_KEY,schedule::confirm);}
+            catch(Exception e){Toast.makeText(this,"Watch MCP 연결 실패",Toast.LENGTH_SHORT).show();}
+        }else if(mcp!=null){mcp.close();mcp=null;}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==ScheduleActions.REQUEST&&"schedule".equals(page))schedule.show();
+    }
     JSONObject obj(Object... kv){
         JSONObject o=new JSONObject();try{for(int i=0;i<kv.length;i+=2)o.put((String)kv[i],kv[i+1]);}
         catch(Exception e){throw new IllegalArgumentException();}return o;
@@ -29,12 +43,48 @@ public class WearCodex extends SessionActivity {
     private final Set<String> runs=new HashSet<>();
     private final Runnable rest=this::parkIfIdle;
     boolean saver(){return getSharedPreferences("wear",MODE_PRIVATE).getBoolean("saver",true);}
-    @Override void initial(){connect();}
+    private boolean voiceRequested;
+    private void takeShortcut(Intent intent){
+        if(QuickVoice.ACTION.equals(intent.getAction())&&
+                (intent.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0){
+            intent.setAction(null);
+            voiceRequested=true;
+        }
+    }
+    @Override void initial(){takeShortcut(getIntent());connect();}
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        takeShortcut(intent);
+        if(voiceRequested&&"offline".equals(page))connect();
+    }
+    private boolean startShortcut(){
+        if(!voiceRequested||!foreground||!connected||"boot".equals(page))return false;
+        voiceRequested=false;
+        if(!logged){
+            Toast.makeText(this,"먼저 ChatGPT에 로그인해 줘.",Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        if(dictating||saving||chat.busy()||!runs.isEmpty()||
+            !("watch".equals(page)||"settings".equals(page)||"fresh".equals(page)||
+              "chat".equals(page)||"history".equals(page)||"files".equals(page))){
+            Toast.makeText(this,"진행 중인 작업을 마친 뒤 다시 눌러 줘.",Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if(getSystemService(android.app.KeyguardManager.class).isDeviceLocked()){
+            Toast.makeText(this,"잠금을 풀고 다시 눌러 줘.",Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        file="";thread="";editing=false;chosen=obj();draft="";
+        chat.leave();chat.active=true;chat.fresh();voice();
+        return true;
+    }
     @Override protected void onResume(){
         super.onResume();foreground=true;handler.removeCallbacks(rest);
         if(parked){parked=false;restore=page;connect();}
+        else if(startShortcut())return;
         else if("watch".equals(page))home();
         else chat.visible();
+        questions.showIfReady();
     }
     @Override protected void onPause(){
         foreground=false;chat.hidden();scheduleRest();super.onPause();
@@ -56,15 +106,21 @@ public class WearCodex extends SessionActivity {
             " saver="+saver()+" pending="+wait.size()+" runs="+runs.size()+" busy="+chat.busy());
     }
     private void disconnect(){
+        handler.removeCallbacks(recheck);questions.clear();
+        schedule.cancel();
+        if(mcp!=null){mcp.close();mcp=null;}
         WebSocket old=ws;ws=null;
         if(old!=null)old.cancel();
         if(net!=null){net.close();net=null;}
         client.connectionPool().evictAll();
     }
-    @Override protected void onDestroy(){disconnect();client.dispatcher().executorService().shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){
+        if(!runs.isEmpty()||chat.busy()){WatchNet.retain(net);net=null;}
+        disconnect();client.dispatcher().executorService().shutdown();super.onDestroy();
+    }
     void connect(){
         wait.clear();connected=false;logged=false;
-        if(net==null){net=new WatchNet();net.start();}
+        if(net==null)net=WatchNet.acquire();
         if(ws!=null)ws.cancel();
         String key=getSharedPreferences("wear",MODE_PRIVATE).getString("key","");
         if(key.isEmpty()){offline();return;}
@@ -74,8 +130,9 @@ public class WearCodex extends SessionActivity {
             @Override public void onOpen(WebSocket s,Response r){runOnUiThread(()->{
                 if(s!=ws||isDestroyed())return;
                 connected=true;
-                rpc("initialize",obj("clientInfo",obj("name","watdex","title","Watdex","version","0.8.2")),x->{
-                    ws.send(obj("method","initialized","params",obj()).toString());account();
+                updateMcp();
+                rpc("initialize",obj("clientInfo",obj("name","watdex","title","Watdex","version","0.9.2")),x->{
+                    ws.send(obj("method","initialized","params",obj()).toString());syncRuns();account();
                 });
             });}
             @Override public void onMessage(WebSocket s,String str){
@@ -87,9 +144,10 @@ public class WearCodex extends SessionActivity {
         });
     }
     void offline(){
+        voiceRequested=false;
         connected=false;logged=false;restore="";wait.clear();runs.clear();chat.leave();disconnect();
         open("offline","워치",false,false);notice("실행 대기 중","노트북에서 Watch-Start.cmd를 실행해 줘.");
-        dock(null,"다시 연결",true,this::connect,"pc","노트북 작업",this::remote);
+        dock(null,"다시 연결",true,this::connect,Link.KEY.isEmpty()?null:"pc","노트북 작업",this::remote);
     }
     void rpc(String method,JSONObject params,Done done){
         if(!connected){offline();return;}
@@ -109,11 +167,45 @@ public class WearCodex extends SessionActivity {
             if(chat.active)chat.failed(method);else problem("요청 시간이 초과됐어.");
         }},token,35000);
     }
+    // Background reads must survive a page change, and must never navigate away on error.
+    void inspect(String method,JSONObject params,Done done){
+        if(!connected||ws==null)return;
+        int i=++seq;
+        Done callback=out->{if(out!=null)try{done.use(out);}catch(Exception ignored){}};
+        wait.put(i,callback);
+        if(!ws.send(obj("id",i,"method",method,"params",params).toString())){wait.remove(i);return;}
+        handler.postDelayed(()->{wait.remove(i);scheduleRest();},callback,15000);
+    }
+    private int runRevision;
+    private final Runnable recheck=this::syncRuns;
+    void trackRun(String tid){
+        if(!tid.isEmpty()){runRevision++;runs.add(tid);checkAgain();}
+    }
+    private void syncRuns(){
+        handler.removeCallbacks(recheck);
+        if(!connected)return;
+        int version=runRevision;
+        inspect("thread/list",obj("cwd",DIR,"limit",50,"archived",false,"currentAccountOnly",true,
+            "sortKey","updated_at","sortDirection","desc"),out->{
+            if(version!=runRevision)return;
+            JSONArray list=out.getJSONArray("data");
+            for(int i=0;i<list.length();i++){
+                JSONObject t=list.getJSONObject(i);
+                observeStatus(t.optString("id"),t.optJSONObject("status"));
+            }
+            if(!runs.isEmpty())checkAgain();
+        });
+        if(!runs.isEmpty())checkAgain();
+    }
+    private void checkAgain(){
+        if(!handler.hasCallbacks(recheck))handler.postDelayed(recheck,45000);
+    }
     void receive(String str){
         try{
             JSONObject msg=new JSONObject(str);
             String method=msg.optString("method","");
             if(msg.has("id")&&!method.isEmpty()){
+                if("item/tool/requestUserInput".equals(method)&&questions.offer(msg))return;
                 ws.send(obj("id",msg.get("id"),"error",obj("code",-32601,"message","Not approved on watch")).toString());return;
             }
             if(msg.has("id")){
@@ -123,8 +215,12 @@ public class WearCodex extends SessionActivity {
                 done.use(msg.getJSONObject("result"));return;
             }
             JSONObject ps=msg.optJSONObject("params");if(ps==null)return;
-            if("turn/started".equals(method))runs.add(ps.optString("threadId"));
-            if("turn/completed".equals(method))runs.remove(ps.optString("threadId"));
+            if("serverRequest/resolved".equals(method))questions.resolved(ps.opt("requestId"));
+            if("turn/started".equals(method))trackRun(ps.optString("threadId"));
+            if("turn/completed".equals(method)){
+                runRevision++;runs.remove(ps.optString("threadId"));
+                questions.completed(ps.optString("threadId"));
+            }
             if("thread/status/changed".equals(method))observeStatus(ps.optString("threadId"),ps.optJSONObject("status"));
             if(method.equals("account/login/completed")&&page.equals("login")){
                 if(ps.optBoolean("success")){loginId="";account();}else problem("인증이 완료되지 않았어.");return;
@@ -145,7 +241,8 @@ public class WearCodex extends SessionActivity {
     }
     void observeStatus(String tid,JSONObject state){
         if(tid.isEmpty()||state==null)return;
-        if("active".equals(state.optString("type")))runs.add(tid);else runs.remove(tid);
+        runRevision++;
+        if("active".equals(state.optString("type"))){runs.add(tid);checkAgain();}else runs.remove(tid);
     }
     void problem(String text){
         open("problem","워치",true,false);notice("확인 필요",text);dock(null,"돌아가기",true,this::home,null,null,null);
@@ -154,6 +251,11 @@ public class WearCodex extends SessionActivity {
         rpc("account/read",obj("refreshToken",false),o->{
             logged=o.optJSONObject("account")!=null;
             String saved=restore;restore="";
+            if(voiceRequested){
+                home();
+                startShortcut();
+                return;
+            }
             if(logged&&chat.active&&chat.restore(saved))return;
             if("files".equals(saved))files();
             else if("settings".equals(saved))settings();
@@ -196,7 +298,8 @@ public class WearCodex extends SessionActivity {
         entry.addView(new Icon("right",BLUE,27),p(32),p(48));
         put(entry,57,77,318,103);
         homeTile("files","워치 파일",40,this::files);
-        homeTile("pc","노트북",222,this::remote);
+        if(Link.KEY.isEmpty())homeTile("live","Watch MCP",222,schedule::show);
+        else homeTile("pc","노트북",222,this::remote);
         LinearLayout gear=new LinearLayout(this);gear.setGravity(Gravity.CENTER);
         bind(gear,"기기 설정",this::settings,0xff191b1d,38);
         gear.addView(new Icon("gear",SECOND,28),p(40),p(40));
@@ -221,6 +324,7 @@ public class WearCodex extends SessionActivity {
             "전체 접근을 켜면 워치 명령 실행과 파일 변경에 추가 확인이 없어. 루트 권한은 없어.");
         dock(null,full?"읽기 전용":"전체 접근",true,()->{
             getSharedPreferences("wear",MODE_PRIVATE).edit().putBoolean("watchChatFull",!full).apply();
+            updateMcp();
             settings();
         },null,null,null);
     }
@@ -231,6 +335,7 @@ public class WearCodex extends SessionActivity {
             settings();
         });
         row("대화 권한",fullAccess()?"전체 접근":"읽기 전용",this::access);
+        row("Watch MCP",mcp==null?"꺼짐":"켬",schedule::show);
         row("디스플레이","",()->setting("DISPLAY_SETTINGS"));
         row("소리","",()->setting("SOUND_SETTINGS"));
         row("앱 관리","",()->setting("MANAGE_APPLICATIONS_SETTINGS"));
@@ -240,10 +345,11 @@ public class WearCodex extends SessionActivity {
             open("about","실행 정보",true,false);
             line("Codex 0.180.0",27,FG,true,10);line("워치에서 실행 중",24,BLUE,true,8);
             line("권한   ADB shell",23,SECOND,false,6);line("루트 권한 없음",22,SECOND,false,4);
-            row("노트북 도구","",this::tools);
+            if(!Link.KEY.isEmpty())row("노트북 도구","",this::tools);
             dock(null,"돌아가기",true,this::settings,null,null,null);
         });
-        dock(null,"노트북 도구",false,this::tools,null,null,null);
+        if(Link.KEY.isEmpty())dock(null,"돌아가기",false,this::home,null,null,null);
+        else dock(null,"노트북 도구",false,this::tools,null,null,null);
     }
     void setting(String action){
         try{startActivity(new Intent("android.settings."+action));}
@@ -411,7 +517,7 @@ public class WearCodex extends SessionActivity {
         if(chat.active){chat.back();return;}
         switch(page){
             case "watch":case "offline":case "boot":finish();break;
-            case "access":settings();break;
+            case "access":case "schedule":settings();break;
             case "login":
                 if(!loginId.isEmpty()){rpc("account/login/cancel",obj("loginId",loginId),o->{});loginId="";}
                 home();break;

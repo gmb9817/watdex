@@ -1,6 +1,8 @@
 /.local/
 /work/
 /pc/link.key
+Link.java
+Watdex-*.exe
 *.apk
 *.aab
 *.idsig

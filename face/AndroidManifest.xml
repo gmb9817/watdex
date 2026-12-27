@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.watdex.dial" android:versionCode="2" android:versionName="1.1">
+    <uses-feature android:name="android.hardware.type.watch"/>
+    <application android:label="Watdex Dial" android:hasCode="false" android:allowBackup="false">
+        <property android:name="com.google.wear.watchface.format.version" android:value="1"/>
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
+    </application>
+</manifest>
