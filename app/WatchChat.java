@@ -83,6 +83,8 @@ final class WatchChat {
         Exchange(String q,String r,String s){question=q;answer=r;status=s;}
     }
     WatchChat(WearCodex owner){a=owner;}
+    private boolean pc(){return a.scope()==ChatScope.PC_READER;}
+    private String heading(){return pc()?"PC 대화":"워치 대화";}
     private JSONObject obj(Object... kv){return a.obj(kv);}
     private void reset(){
         hidden();redraw=false;states.clear();subtitles.clear();glyphs.clear();times.clear();
@@ -97,33 +99,32 @@ final class WatchChat {
     }
     private String firstLine(String s){
         String value=s.replaceAll("\\s+"," ").trim();
-        if(value.isEmpty())return "워치 대화";
+        if(value.isEmpty())return heading();
         int count=value.codePointCount(0,value.length());
         return count<=38?value:value.substring(0,value.offsetByCodePoints(0,37))+"…";
     }
     void index(){
         reset();
-        a.open("history","대화 목록",true,false);
+        String caption=pc()?"PC 대화":"대화 목록";
+        a.open("history",caption,true,false);
         a.loading("대화 불러오는 중");
-        JSONObject args=obj("cwd",WearCodex.DIR,"currentAccountOnly",true,"archived",false,
-           "limit",15,"sortKey","updated_at","sortDirection","desc",
-           "sourceKinds",new JSONArray().put("appServer").put("cli").put("vscode"));
-        if(!lists.isEmpty())try{args.put("cursor",lists.get(lists.size()-1));}catch(JSONException ignored){}
+        JSONObject args=a.scope().list(15,lists.isEmpty()?null:lists.get(lists.size()-1),true);
         a.rpc("thread/list",args,out->{
             JSONArray rows=out.getJSONArray("data");
-            a.open("history","대화 목록",true,false);
+            a.open("history",caption,true,false);
             a.column.setPadding(a.p(40),0,a.p(40),a.p(8));
             int count=0;
             for(int n=0;n<rows.length();n++){
                 JSONObject t=rows.getJSONObject(n);
                 String tid=field(t,"id");
-                if(tid.isEmpty()||t.optBoolean("ephemeral")||!WearCodex.DIR.equals(field(t,"cwd")))continue;
+                if(!a.scope().visible(t))continue;
                 String name=field(t,"name");
                 String label=firstLine(name.isEmpty()?field(t,"preview"):name);
                 count++;
                 String age=a.age(obj("updated",t.optLong("updatedAt")));
                 View entry=historyEntry(tid,label,age);
                 status(tid,t.optJSONObject("status"));
+                if(pc())continue;
                 entry.setOnLongClickListener(v->{
                     if(!"history".equals(a.page))return true;
                     JSONObject state=states.get(tid);
@@ -140,8 +141,12 @@ final class WatchChat {
             if(count==0&&next.isEmpty()){
                 a.line("저장된 대화가 없어.",24,SECOND,false,30);
             }
-            a.icon("reload","목록 새로고침",300,22,72,()->{lists.clear();index();});
-            a.dock("plus","새 대화",true,this::fresh,"mic","바로 말하기",()->{fresh();a.voice();});
+            Runnable reload=()->{lists.clear();index();};
+            if(pc())a.dock("reload","새로고침",true,reload,null,null,null);
+            else{
+                a.icon("reload","목록 새로고침",300,22,72,reload);
+                a.dock("plus","새 대화",true,this::fresh,"mic","바로 말하기",()->{fresh();a.voice();});
+            }
         });
     }
     private View historyEntry(String tid,String label,String age){
@@ -187,6 +192,7 @@ final class WatchChat {
         });
     }
     void fresh(){
+        if(pc())return;
         reset();a.open("fresh","새 대화",true,false);
         a.column.setPadding(a.p(32),a.p(29),a.p(32),a.p(12));
         a.column.addView(a.new Icon("terminal",BLUE,54),a.p(76),a.p(70));
@@ -226,11 +232,12 @@ final class WatchChat {
     }
     private void resume(String tid,String label){
         reset();id=tid;title=label;
-        a.open("resuming","워치 대화",true,false);a.loading("이어서 여는 중");
-        a.rpc("thread/resume",options(true),out->{
-            if(!modeConfirmed(out))return;
+        a.open("resuming",heading(),true,false);a.loading("이어서 여는 중");
+        String method=pc()?"thread/read":"thread/resume";
+        a.rpc(method,pc()?ChatScope.read(tid):options(true),out->{
+            if(!pc()&&!modeConfirmed(out))return;
             JSONObject t=out.getJSONObject("thread");
-            if(!id.equals(t.getString("id"))){failed("thread/resume");return;}
+            if(!id.equals(t.getString("id"))||(pc()&&!a.scope().visible(t))){failed(method);return;}
             a.observeStatus(id,t.optJSONObject("status"));
             activity.begin(now());activity.status(t.optJSONObject("status"),now());
             loadPage();
@@ -238,9 +245,8 @@ final class WatchChat {
     }
     private void loadPage(){
         int ticket=++loadId;
-        a.open("turns","워치 대화",true,false);a.loading("기록 불러오는 중");
-        JSONObject args=obj("threadId",id,"sortDirection","desc","limit",6,"itemsView","summary");
-        if(!cursors.isEmpty())try{args.put("cursor",cursors.get(cursors.size()-1));}catch(JSONException ignored){}
+        a.open("turns",heading(),true,false);a.loading("기록 불러오는 중");
+        JSONObject args=ChatScope.turns(id,cursors.isEmpty()?null:cursors.get(cursors.size()-1));
         a.rpc("thread/turns/list",args,out->{
             if(ticket!=loadId)return;
             messages.clear();waiting=false;runningId="";
@@ -249,7 +255,7 @@ final class WatchChat {
             for(int n=turns.length()-1;n>=0;n--){
                 JSONObject t=turns.getJSONObject(n);
                 Exchange ex=parse(t);
-                if(n==0&&cursors.isEmpty()&&"inProgress".equals(ex.status)){
+                if(!pc()&&n==0&&cursors.isEmpty()&&"inProgress".equals(ex.status)){
                     runningId=field(t,"id");waiting=true;pending=ex.question;
                     activity.accepted(t,now());a.trackRun(id);
                     partial.setLength(0);partial.append(ex.answer);
@@ -300,7 +306,8 @@ final class WatchChat {
     }
     private AnswerView response(String s){return new AnswerView(a,s);}
     private void render(){
-        a.open("chat",title.isEmpty()?"워치 대화":title,true,false);plus();
+        a.open("chat",title.isEmpty()?heading():title,true,false);
+        if(!pc())plus();
         if(!older.isEmpty()){
             String cursor=older;
             a.row("이전 메시지","",()->{cursors.add(cursor);loadPage();});
@@ -309,6 +316,7 @@ final class WatchChat {
         for(Exchange ex:messages){
             question(ex.question);
             String msg=ex.answer;
+            if(pc()&&"inProgress".equals(ex.status))msg+=(msg.isEmpty()?"":"\n\n")+"PC에서 작업 중";
             if("failed".equals(ex.status)||"interrupted".equals(ex.status)){
                 msg+=(msg.isEmpty()?"":"\n\n")+("failed".equals(ex.status)?"답변이 실패했어.":"작업이 중단됐어.");
             }else if(msg.isEmpty())msg="저장된 답변이 없어.";
@@ -319,7 +327,10 @@ final class WatchChat {
             a.dock(null,"최신 대화",true,()->{cursors.clear();loadPage();},null,null,null);
             return;
         }
-        if(waiting){
+        if(pc()){
+            if(messages.isEmpty())a.line("아직 메시지가 없어.",24,SECOND,false,12);
+            a.dock("reload","새로고침",true,this::loadPage,null,null,null);
+        }else if(waiting){
             question(pending);
             stage=a.line("",23,BLUE,true,9);stage.setGravity(Gravity.START);
             history=a.line("",20,SECOND,false,5);history.setGravity(Gravity.START);
@@ -360,6 +371,7 @@ final class WatchChat {
         a.dock(null,"보내기",true,()->send(msg),"keyboard","문장 수정",()->a.edit(msg));
     }
     void send(String message){
+        if(pc())return;
         if(waiting||(!"edit".equals(a.page)&&!"voiceCheck".equals(a.page)))return;
         String question=message.trim();
         if(question.isEmpty())return;
@@ -440,10 +452,10 @@ final class WatchChat {
     }
     void failed(String method){
         waiting=false;
-        a.open("chatError","워치 대화",true,false);
+        a.open("chatError",heading(),true,false);
         if(method.equals("thread/delete"))a.notice("삭제 확인 필요","목록에서 대화가 남아 있는지 확인해 줘.");
         else if(method.equals("turn/start"))a.notice("전송 상태 확인","중복 전송을 막으려면 기록을 먼저 확인해 줘.");
-        else a.notice("대화를 열 수 없어","워치의 계정과 연결을 확인해 줘.");
+        else a.notice("대화를 열 수 없어",pc()?"PC 연결을 확인해 줘.":"워치의 계정과 연결을 확인해 줘.");
         a.dock(null,"대화 목록",true,()->{lists.clear();index();},null,null,null);
     }
     void back(){

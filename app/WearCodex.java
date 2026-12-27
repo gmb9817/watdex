@@ -10,7 +10,8 @@ import org.json.*;
 import okhttp3.*;
 
 public class WearCodex extends SessionActivity {
-    static final String DIR="/data/local/tmp/jimbot-codex-0180/project";
+    static final String DIR=ChatScope.WATCH_DIR;
+    ChatScope scope(){return ChatScope.WATCH;}
     WatchNet net;
     final OkHttpClient client=new OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
         .followRedirects(false).followSslRedirects(false).connectTimeout(4,TimeUnit.SECONDS)
@@ -119,6 +120,7 @@ public class WearCodex extends SessionActivity {
         disconnect();client.dispatcher().executorService().shutdown();super.onDestroy();
     }
     void connect(){
+        if(scope()!=ChatScope.WATCH){offline();return;}
         wait.clear();connected=false;logged=false;
         if(net==null)net=WatchNet.acquire();
         if(ws!=null)ws.cancel();
@@ -150,7 +152,7 @@ public class WearCodex extends SessionActivity {
         dock(null,"다시 연결",true,this::connect,Link.KEY.isEmpty()?null:"pc","노트북 작업",this::remote);
     }
     void rpc(String method,JSONObject params,Done done){
-        if(!connected){offline();return;}
+        if(!connected||scope()!=ChatScope.WATCH){offline();return;}
         int i=++seq;int rev=revision;
         wait.put(i,out->{
             if(revision!=rev)return;
@@ -169,7 +171,7 @@ public class WearCodex extends SessionActivity {
     }
     // Background reads must survive a page change, and must never navigate away on error.
     void inspect(String method,JSONObject params,Done done){
-        if(!connected||ws==null)return;
+        if(!connected||ws==null||scope()!=ChatScope.WATCH)return;
         int i=++seq;
         Done callback=out->{if(out!=null)try{done.use(out);}catch(Exception ignored){}};
         wait.put(i,callback);
@@ -185,8 +187,7 @@ public class WearCodex extends SessionActivity {
         handler.removeCallbacks(recheck);
         if(!connected)return;
         int version=runRevision;
-        inspect("thread/list",obj("cwd",DIR,"limit",50,"archived",false,"currentAccountOnly",true,
-            "sortKey","updated_at","sortDirection","desc"),out->{
+        inspect("thread/list",scope().list(50,null,false),out->{
             if(version!=runRevision)return;
             JSONArray list=out.getJSONArray("data");
             for(int i=0;i<list.length();i++){
@@ -205,7 +206,7 @@ public class WearCodex extends SessionActivity {
             JSONObject msg=new JSONObject(str);
             String method=msg.optString("method","");
             if(msg.has("id")&&!method.isEmpty()){
-                if("item/tool/requestUserInput".equals(method)&&questions.offer(msg))return;
+                if(scope()==ChatScope.WATCH&&"item/tool/requestUserInput".equals(method)&&questions.offer(msg))return;
                 ws.send(obj("id",msg.get("id"),"error",obj("code",-32601,"message","Not approved on watch")).toString());return;
             }
             if(msg.has("id")){
@@ -215,6 +216,7 @@ public class WearCodex extends SessionActivity {
                 done.use(msg.getJSONObject("result"));return;
             }
             JSONObject ps=msg.optJSONObject("params");if(ps==null)return;
+            if(scope()==ChatScope.PC_READER)return; // Manual refresh only. Never answer another client's prompts.
             if("serverRequest/resolved".equals(method))questions.resolved(ps.opt("requestId"));
             if("turn/started".equals(method))trackRun(ps.optString("threadId"));
             if("turn/completed".equals(method)){
@@ -236,11 +238,11 @@ public class WearCodex extends SessionActivity {
                 }
                 if(!file.isEmpty())review(answer);
             }
-        }catch(Exception ex){problem("응답을 읽을 수 없어.");}
+        }catch(Exception ex){if(scope()==ChatScope.PC_READER)offline();else problem("응답을 읽을 수 없어.");}
         finally{if(!foreground&&runs.isEmpty()&&wait.isEmpty())scheduleRest();}
     }
     void observeStatus(String tid,JSONObject state){
-        if(tid.isEmpty()||state==null)return;
+        if(scope()==ChatScope.PC_READER||tid.isEmpty()||state==null)return;
         runRevision++;
         if("active".equals(state.optString("type"))){runs.add(tid);checkAgain();}else runs.remove(tid);
     }

@@ -1,4 +1,5 @@
-param([switch]$Preview,[switch]$Standalone,[string]$SigningDirectory,[string]$LinkFile)
+param([switch]$Preview,[switch]$Standalone,[string]$SigningDirectory,[string]$LinkFile,[switch]$RemoteTest,[string]$TestCodex)
+if($RemoteTest -and ($Preview -or $Standalone -or $LinkFile -or $SigningDirectory)){throw 'RemoteTest uses a separate test identity.'}
 if($Standalone -and ($Preview -or $LinkFile -or $SigningDirectory)){throw 'Standalone builds use a separate identity and no PC key.'}
 $ErrorActionPreference='Stop'
 $src=$PSScriptRoot
@@ -26,11 +27,11 @@ function Get-BuildToken($file) {
  if (!(Test-Path -LiteralPath $file)) { [IO.File]::WriteAllText($file,(New-RandomToken)) }
  return [IO.File]::ReadAllText($file).Trim()
 }
-if(!$SigningDirectory){$SigningDirectory=if($Standalone){"$work\standalone"}else{$work}}
-if($Standalone){New-Item -ItemType Directory -Force -Path $SigningDirectory | Out-Null}
+if(!$SigningDirectory){$SigningDirectory=if($Standalone){"$work\standalone"}elseif($RemoteTest){"$work\remote-test"}else{$work}}
+if($Standalone -or $RemoteTest){New-Item -ItemType Directory -Force -Path $SigningDirectory | Out-Null}
 if(!$LinkFile){$LinkFile="$src\pc\link.key"}
-$link=if($Standalone){''}elseif($Preview){'0'*48}else{Get-BuildToken $LinkFile}
-if (!$Standalone -and $link -notmatch '^[0-9a-f]{48}$') {throw 'Bad key'}
+$link=if($Standalone -or $RemoteTest){''}elseif($Preview){'0'*48}else{Get-BuildToken $LinkFile}
+if (!$Standalone -and !$RemoteTest -and $link -notmatch '^[0-9a-f]{48}$') {throw 'Bad key'}
 [IO.File]::WriteAllText("$b\Link.java",'package dev.jimbot.watch; final class Link { static final String KEY="'+$link+'"; }')
 $env:WATDEX_SIGN_PASS=Get-BuildToken "$SigningDirectory\watch-sign-pass"
 try {
@@ -38,10 +39,16 @@ try {
   Invoke-BuildStep "$java\keytool.exe" -genkeypair -keystore "$SigningDirectory\jimbot.p12" -alias watdex -keyalg RSA -keysize 2048 -validity 7300 '-storepass:env' WATDEX_SIGN_PASS -dname "CN=Watdex Local" -noprompt
  }
  Invoke-BuildStep "$bt\aapt2.exe" compile --dir "$src\app\res" -o "$b\res.zip"
- $manifest=if($Preview){"$src\tests\AndroidManifest.xml"}else{"$src\app\AndroidManifest.xml"}
+ $manifest=if($Preview){"$src\tests\AndroidManifest.xml"}elseif($RemoteTest){"$src\tests\RemoteTestManifest.xml"}else{"$src\app\AndroidManifest.xml"}
  Invoke-BuildStep "$bt\aapt2.exe" link -o "$b\watch.apk" --manifest $manifest -I $sdk --min-sdk-version 33 --target-sdk-version 36 "$b\res.zip"
  $sources = @(Get-ChildItem -LiteralPath "$src\app" -Filter '*.java' | ForEach-Object {$_.FullName})
  if($Preview){$sources+="$src\tests\Preview.java"}
+ if($RemoteTest){
+  $sources+="$src\tests\PcReader.java"
+  New-Item -ItemType Directory -Path "$b\assets" | Out-Null
+  & "$src\tests\pc-reader.ps1" -Codex $TestCodex -Fixture "$b\assets\pc-reader.json"
+  Invoke-BuildStep "$java\jar.exe" uf "$b\watch.apk" -C $b assets/pc-reader.json
+ }
  $lib1="$work\okhttp-3.14.9.jar"
  $lib2="$work\okio-1.17.5.jar"
  $markdown=@("$work\commonmark-0.24.0.jar","$work\commonmark-ext-gfm-tables-0.24.0.jar","$work\commonmark-ext-gfm-strikethrough-0.24.0.jar")
@@ -75,7 +82,8 @@ try {
  Invoke-BuildStep "$java\javac.exe" -encoding UTF-8 -cp $cp -d "$b" "$src\app\WatchMcp.java" "$src\tests\McpTest.java" "$src\app\TurnActivity.java" "$src\tests\ActivityTest.java"
  Invoke-BuildStep "$java\java.exe" -ea -cp $cp dev.jimbot.watch.ActivityTest
  Invoke-BuildStep node.exe "$src\tests\mcp.cjs" "$java\java.exe" $cp
- if($Preview){Copy-Item "$b\signed.apk" "$work\Watdex-preview.apk" -Force}
+ if($RemoteTest){Copy-Item "$b\signed.apk" "$work\Watdex-remote-test.apk" -Force}
+ elseif($Preview){Copy-Item "$b\signed.apk" "$work\Watdex-preview.apk" -Force}
  elseif($Standalone){Copy-Item "$b\signed.apk" "$work\Watdex-standalone.apk" -Force}
  else{Copy-Item "$b\signed.apk" "$src\Watdex.apk" -Force}
 }finally{Remove-Item Env:WATDEX_SIGN_PASS -ErrorAction SilentlyContinue}

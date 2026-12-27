@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.watdex.remote.test" android:versionCode="1" android:versionName="0.10.0-test">
+    <uses-feature android:name="android.hardware.type.watch" android:required="true"/>
+    <application android:label="Watdex 테스트" android:icon="@drawable/bot" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="dev.jimbot.watch.PcReader" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
