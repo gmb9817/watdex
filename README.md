@@ -1,5 +1,19 @@
 # Watdex
 
+**Apple Watch** · [한국어 설치 및 사용 안내](apple/README.md) · [Xcode project](apple/Watdex.xcodeproj) · [Mac simulator launcher](apple/Simulator.command)
+
+The native watchOS app keeps conversations and text files on Apple Watch. Use the [Codex bridge](apple/Watdex.command) with a signed-in computer or supply your own OpenAI API key for independent chat. The watchOS app limits file tools to its own documents.
+
+<p>
+  <img src="screens/apple/home.png" width="180" alt="Watdex home on Apple Watch">
+  <img src="screens/apple/history.png" width="180" alt="Local conversation list">
+  <img src="screens/apple/chat.png" width="180" alt="Markdown reply">
+</p>
+
+*Apple Watch simulator, 46 mm, with sample conversations.*
+
+## Galaxy Watch (Wear OS)
+
 **Codex CLI for Galaxy Watch (Wear OS).** Dictate a question, come back to the same thread later, and let Codex work on files stored on your wrist.
 
 [한국어 사용 안내](docs/guide.ko.md) · [Compatibility](#compatibility) · [Installation](#installation) · [Battery](#battery) · [Security](#security) · [MIT](LICENSE)
@@ -8,7 +22,7 @@
 
 *Rendered on Galaxy Watch7 at 432 × 432 with sample conversations. The app is listed as Watdex. Its interface and speech prompts are in Korean.*
 
-Watdex is an independent experiment for Wear OS. The watch runs OpenAI's Codex CLI and its tools. Model inference still uses OpenAI over the internet. A computer sets up the watch and starts the runtime after a reboot. Once running, watch conversations work with the computer asleep.
+The Galaxy Watch edition is an independent experiment for Wear OS. The watch runs OpenAI's Codex CLI and its tools. Model inference still uses OpenAI over the internet. A computer sets up the watch and starts the runtime after a reboot. Once running, watch conversations work with the computer asleep.
 
 ## Two places to work
 

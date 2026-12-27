@@ -4,6 +4,7 @@ const readline=require('node:readline');
 const path=require('node:path'),fs=require('node:fs');
 function executable(){
  if(process.env.CODEX_PATH&&path.isAbsolute(process.env.CODEX_PATH))return process.env.CODEX_PATH;
+ if(process.platform!=="win32")return "codex";
  const paths=(process.env.PATH||'').split(path.delimiter).filter(p=>path.isAbsolute(p));
  const desktop=paths.find(p=>/OpenAI\.Codex_[^\\/]+[\\/]app[\\/]resources[\\/]?$/i.test(p)&&fs.existsSync(path.join(p,'codex.exe')));
  if(desktop)return path.join(desktop,'codex.exe');

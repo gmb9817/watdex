@@ -1,5 +1,7 @@
 # Watdex 사용 안내 · Galaxy Watch (Wear OS)
 
+Apple Watch를 사용한다면 [Apple Watch 설치 및 사용 안내](../apple/README.md)를 여세요.
+
 워치의 파란색 `>_` 아이콘으로 Watdex를 엽니다. 워치 모드와 노트북 모드는 별도로 실행됩니다. 이 구성은 개인용 실험판입니다.
 
 ![홈, 작업 상태가 보이는 대화 목록, 답변 화면](../screens/watdex.png)
