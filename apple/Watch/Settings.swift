@@ -29,6 +29,7 @@ struct AccessView: View {
             Explanation(model.access + " 사용 중", .watMint)
             Explanation("읽기 전용 대화는 도구를 사용하지 않아요.")
             Explanation("전체 접근을 켜면 AI가 이 앱의 워치 파일을 읽고 만들거나 덮어쓸 수 있어요. 파일 내용이 모델에 전송되며 저장 전 추가 확인은 없어요.", .warning)
+            if model.filesAllowed { Explanation("읽기 전용으로 바꾸면 파일 권한이 있는 진행 중인 대화가 중지돼요.") }
             Explanation("노트북 작업 권한은 그대로예요. 파일 화면에서 편집한 내용은 직접 적용해야 저장돼요.")
             ActionButton(model.filesAllowed ? "읽기 전용" : "전체 접근 허용", "lock.shield",
                          tint: model.filesAllowed ? .watMint : .warning) {
@@ -86,7 +87,7 @@ struct PairView: View {
                 Text(Connection.shortPin(pin)).font(.system(.headline, design: .monospaced))
                     .minimumScaleFactor(0.72).lineLimit(1).foregroundStyle(Color.watMint).privacySensitive()
                 Explanation("노트북과 위 지문이 같을 때만 6자리 코드를 입력하세요.")
-                SecureField("연결 코드", text: $code).privacySensitive()
+                SecureField("연결 코드", text: $code).privacySensitive().disabled(busy)
                 if let failure { Explanation(failure, .warning) }
                 if busy { ProgressView() }
                 else {
@@ -96,7 +97,7 @@ struct PairView: View {
                 }
             } else {
                 Explanation("같은 Wi-Fi에서 Mac의 Watdex.command를 열고 표시된 IP 주소를 입력하세요.")
-                TextField("192.168.0.10", text: $host).autocorrectionDisabled()
+                TextField("192.168.0.10", text: $host).autocorrectionDisabled().disabled(busy)
                 if let failure { Explanation(failure, .warning) }
                 if busy { ProgressView() }
                 else { ActionButton("주소 확인", "arrow.right") { discover() }.disabled(host.isEmpty) }
@@ -114,9 +115,12 @@ struct PairView: View {
             defer { busy = false }
             do {
                 let value = try await Bridge.discover(address)
-                if let previous = model.connection, previous.pin == value {
-                    try model.pair(Connection(host: address, pin: value, token: previous.token))
-                    if (try? await model.check()) != nil { done(); return }
+                if let previous = model.connection,
+                   let verified = try? await Bridge.reconnect(previous, host: address, pin: value) {
+                    guard nav.path.last == .pair, model.connection == previous else { return }
+                    try model.pair(verified)
+                    done()
+                    return
                 }
                 pin = value
             } catch { failure = error.userMessage }

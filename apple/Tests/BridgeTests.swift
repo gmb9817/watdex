@@ -44,6 +44,16 @@ final class BridgeTests: XCTestCase {
         let bridge = Bridge(connection, port: server.port)
         let status: LaptopStatus = try await bridge.post("status")
         XCTAssertTrue((0...100).contains(status.ram))
+        let moved = Connection(host: "192.168.1.15", pin: pin, token: connection.token)
+        let verified = try await Bridge.reconnect(moved, host: host, pin: pin, port: server.port)
+        XCTAssertEqual(verified, connection)
+        for stale in [Connection(host: host, pin: "wrong", token: connection.token),
+                      Connection(host: host, pin: pin, token: "revoked")] {
+            do {
+                _ = try await Bridge.reconnect(stale, host: host, pin: pin, port: server.port)
+                XCTFail("Unverified address change accepted")
+            } catch { XCTAssertEqual(error as? WatchError, WatchError.server("pair")) }
+        }
         guard ProcessInfo.processInfo.environment["WATDEX_LIVE_TEST"] == "1" else { return }
         let account: Account = try await bridge.post("account")
         XCTAssertTrue(account.loggedIn)

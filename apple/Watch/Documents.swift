@@ -117,7 +117,8 @@ struct DocumentView: View {
         }
         .sheet(item: $instruction) { draft in
             if let file {
-                Composer(draft, title: "수정 지시", target: "\(model.provider.label)로 \(file.name) 내용도 함께 전송") { text in
+                Composer(draft, title: "수정 지시", target: "\(model.provider.label)로 \(file.name) 내용도 함께 전송",
+                         cancellable: true) { text in
                     content = try await model.edit(file, instruction: text, source: model.provider)
                     review()
                 }

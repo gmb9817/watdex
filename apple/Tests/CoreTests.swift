@@ -128,6 +128,27 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try model.send("hello", to: UUID(), source: .bridge))
     }
 
+    @MainActor func testRevokingFileAccessStopsPendingFileTurnsOnly() throws {
+        let archive = Archive(directory: root.appendingPathComponent("Chats"))
+        let reading = Conversation(provider: .bridge, turns: [Exchange(question: "read", answer: "partial", files: true)])
+        let writing = Conversation(provider: .bridge, turns: [Exchange(question: "write", files: true)])
+        let plain = Conversation(provider: .bridge, turns: [Exchange(question: "hello")])
+        for chat in [reading, writing, plain] { try archive.save(chat) }
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        defaults.set(true, forKey: "fileAccess")
+        let model = WatchModel(directory: root, defaults: defaults, loadCredentials: false)
+        XCTAssertEqual(model.disconnected, [reading.id, writing.id, plain.id])
+        model.filesAllowed = false
+        XCTAssertEqual(model.disconnected, [plain.id])
+        XCTAssertEqual(model.chat(reading.id)?.turns.last?.answer, "partial")
+        XCTAssertEqual(model.chat(reading.id)?.turns.last?.state, .interrupted)
+        XCTAssertEqual(model.chat(writing.id)?.turns.last?.state, .interrupted)
+        XCTAssertTrue(model.chat(plain.id)?.pending == true)
+        let reopened = WatchModel(directory: root, defaults: defaults, loadCredentials: false)
+        XCTAssertEqual(reopened.disconnected, [plain.id])
+        XCTAssertFalse(reopened.filesAllowed)
+    }
+
     func testMarkdownAndLinks() {
         let lines = ["## 제목", "- 하나", "> 인용", "이름 | 기록", "--- | :---:", "월 | 5.2 km", "화 | \u{60}a|b\u{60}",
                      "---", "\u{60}\u{60}\u{60}swift", "let a = 1", "\u{60}\u{60}\u{60}"]

@@ -6,7 +6,8 @@ struct Connection: Codable, Equatable {
     let host, pin, token: String
 
     static func validHost(_ host: String) -> Bool {
-        #if DEBUG && (targetEnvironment(simulator) || os(macOS))
+        // SwiftPM exercises the HTTPS bridge on the Mac in both build configurations.
+        #if os(macOS) || (DEBUG && targetEnvironment(simulator))
         if host == "127.0.0.1" { return true }
         #endif
         let parts = host.components(separatedBy: ".")
@@ -178,6 +179,13 @@ final class Bridge {
         let client = Bridge(Connection(host: host, pin: pin, token: ""), port: port)
         let reply: Token = try await client.post("pair", ["code": code])
         return Connection(host: host, pin: pin, token: reply.token)
+    }
+
+    static func reconnect(_ previous: Connection, host: String, pin: String, port: Int = 37842) async throws -> Connection {
+        guard previous.pin == pin else { throw WatchError.server("pair") }
+        let candidate = Connection(host: host, pin: pin, token: previous.token)
+        let _: LaptopStatus = try await Bridge(candidate, port: port).post("status")
+        return candidate
     }
 
     func post<T: Decodable>(_ route: String, _ body: [String: Any] = [:]) async throws -> T {

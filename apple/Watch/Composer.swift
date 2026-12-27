@@ -11,20 +11,22 @@ struct Composer: View {
     @FocusState private var focused: Bool
     @State private var text: String
     @State private var review: Bool
-    @State private var sending = false
+    @State private var submission: Task<Void, Never>?
     @State private var failure: String?
     let title: String
     let target: String
     let button: String
     let limit: Int
+    let cancellable: Bool
     let submit: (String) async throws -> Void
 
     init(_ draft: Draft, title: String = "메시지", target: String, button: String = "보내기", limit: Int = 2400,
-         submit: @escaping (String) async throws -> Void) {
+         cancellable: Bool = false, submit: @escaping (String) async throws -> Void) {
         self.title = title
         self.target = target
         self.button = button
         self.limit = limit
+        self.cancellable = cancellable
         self.submit = submit
         _text = State(initialValue: draft.text)
         _review = State(initialValue: !draft.text.isEmpty)
@@ -48,15 +50,22 @@ struct Composer: View {
                     if let failure { Explanation(failure, .warning) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-            if sending { ProgressView() }
-            else if review {
+            if let submission {
+                HStack {
+                    ProgressView().frame(maxWidth: .infinity)
+                    if cancellable {
+                        RoundAction(symbol: "stop.fill", title: "수정 중지") { submission.cancel() }
+                    }
+                }
+            } else if review {
                 HStack(spacing: 5) {
                     ActionButton(button, "paperplane") {
-                        guard !sending else { return }
-                        sending = true
-                        Task {
+                        guard submission == nil else { return }
+                        failure = nil
+                        submission = Task {
+                            defer { submission = nil }
                             do { try await submit(text); dismiss() }
-                            catch { failure = error.userMessage; sending = false }
+                            catch { failure = Task.isCancelled ? "수정을 중지했어요." : error.userMessage }
                         }
                     }.disabled(!valid)
                     RoundAction(symbol: "keyboard", title: "문장 수정") { review = false; focused = true }
@@ -75,6 +84,7 @@ struct Composer: View {
             }
         }
         .navigationTitle(review ? "보내기 전 확인" : title)
-        .interactiveDismissDisabled(sending)
+        .interactiveDismissDisabled(submission != nil)
+        .onDisappear { if cancellable { submission?.cancel() } }
     }
 }

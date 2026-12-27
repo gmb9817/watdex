@@ -10,7 +10,12 @@ final class WatchModel: ObservableObject {
     @Published var notice: String?
     @Published var provider: Provider { didSet { defaults.set(provider.rawValue, forKey: "provider") } }
     @Published var saver: Bool { didSet { defaults.set(saver, forKey: "saver") } }
-    @Published var filesAllowed: Bool { didSet { defaults.set(filesAllowed, forKey: "fileAccess") } }
+    @Published var filesAllowed: Bool {
+        didSet {
+            defaults.set(filesAllowed, forKey: "fileAccess")
+            if oldValue && !filesAllowed { stopFileTurns() }
+        }
+    }
     @Published var model: String { didSet { defaults.set(model, forKey: "model") } }
     @Published private(set) var loggedIn: Bool?
     @Published private(set) var checking = false
@@ -53,6 +58,7 @@ final class WatchModel: ObservableObject {
                 }
             }
         } catch { notice = "저장한 대화 일부를 읽지 못했어요." }
+        if !filesAllowed { stopFileTurns() }
         refreshFiles()
     }
 
@@ -61,6 +67,9 @@ final class WatchModel: ObservableObject {
 
     func pair(_ device: Connection) throws {
         try Vault.save("computer", device)
+        if connection?.pin != device.pin || connection?.token != device.token {
+            stopTurns(using: .bridge, reason: "노트북 연결이 바뀌어 작업을 중지했어요.")
+        }
         connection = device
         bridge = Bridge(device)
         loggedIn = nil
@@ -76,6 +85,7 @@ final class WatchModel: ObservableObject {
                 throw WatchError("개인 OpenAI API 키를 확인하세요.")
             }
             try Vault.save("openai", value)
+            if value != apiKey { stopTurns(using: .api, reason: "API 키가 바뀌어 작업을 중지했어요.") }
             apiKey = value
             hasKey = true
         }
@@ -85,7 +95,7 @@ final class WatchModel: ObservableObject {
     }
 
     func forget(_ source: Provider) throws {
-        for chat in chats where chat.provider == source && chat.pending { stop(chat.id) }
+        stopTurns(using: source, reason: "연결을 삭제해 작업을 중지했어요.")
         if source == .bridge {
             try Vault.remove("computer")
             bridge = nil
@@ -152,11 +162,21 @@ final class WatchModel: ObservableObject {
         run(chat, turn: turn, resume: true)
     }
 
-    func stop(_ id: UUID) {
+    private func stopFileTurns() {
+        for chat in chats where chat.pending && chat.turns.last?.files == true {
+            stop(chat.id, reason: "파일 권한을 꺼서 작업을 중지했어요.")
+        }
+    }
+
+    private func stopTurns(using source: Provider, reason: String) {
+        for chat in chats where chat.provider == source && chat.pending { stop(chat.id, reason: reason) }
+    }
+
+    func stop(_ id: UUID, reason: String = "작업을 중지했어요.") {
         guard let chat = chat(id), chat.pending, let turn = chat.turns.last else { return }
         tasks[id]?.cancel()
         if chat.provider == .bridge, let bridge { Task { await bridge.cancel(turn.id) } }
-        finish(id, turn: turn.id, error: "작업을 중지했어요.")
+        finish(id, turn: turn.id, error: reason)
     }
 
     private func run(_ chat: Conversation, turn: Exchange, resume: Bool) {
@@ -182,20 +202,27 @@ final class WatchModel: ObservableObject {
 
     func edit(_ file: WatchFile, instruction: String, source: Provider) async throws -> String {
         let prompt = Prompt(edit: file.text, instruction: instruction)
+        let editBridge = source == .bridge ? bridge : nil
+        defer {
+            if Task.isCancelled, let editBridge { Task { await editBridge.cancel(prompt.id) } }
+        }
         let replacement = try await answer(prompt, source: source, chatID: nil, resume: false)
+        try Task.checkCancellation()
         try WatchFile.validate(replacement)
         return replacement
     }
 
     private func answer(_ prompt: Prompt, source: Provider, chatID: UUID?, resume: Bool) async throws -> String {
+        try Task.checkCancellation()
         let hooks = AnswerHooks(active: { self.active }, saver: { self.saver }, progress: { text in
             guard self.active, let id = chatID, let i = self.chats.firstIndex(where: { $0.id == id }),
                   self.chats[i].turns.last?.id == prompt.id, self.chats[i].pending else { return }
             let j = self.chats[i].turns.count - 1
             self.chats[i].turns[j].answer = text
         }, tool: { call in
-            if let cached = self.toolCache[prompt.id]?[call.id] { return cached }
             let permitted = self.filesAllowed && prompt.mode == "files" && !Task.isCancelled
+            guard permitted else { return self.shelf.perform(call, permitted: false) }
+            if let cached = self.toolCache[prompt.id]?[call.id] { return cached }
             let result = self.shelf.perform(call, permitted: permitted)
             self.toolCache[prompt.id, default: [:]][call.id] = result
             if result.success && call.name == "write_watch_file" { self.refreshFiles() }
