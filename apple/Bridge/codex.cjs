@@ -119,7 +119,9 @@ class Job {
   }
   async run({mode, question, document, history}) {
     if (!await this.client.connect()) return this.finish('login');
+    if (this.finished) return;
     this.thread = await startIsolated(this.client, mode);
+    if (this.finished) return;
     const text = mode === 'edit' ? JSON.stringify({instruction: question, document}) :
       (history.length ? 'Earlier conversation (JSON):\n' + JSON.stringify(history) + '\nLatest user message:\n' + question : question);
     await this.client.call('turn/start', {threadId: this.thread, input: [{type: 'text', text}]});

@@ -55,8 +55,8 @@ function createBridge({root = store, pair = false, play = playBell, source, enqu
   let code = (pair || !token) ? crypto.randomInt(100000, 1000000).toString() : '';
   const until = Date.now() + 5 * 60_000;
   let attempts = 5, bell = 0, checking = false, login, loginTimer;
-  const jobs = new Map();
-  const sessions = controller(source, enqueue, () => true); // The HTTPS handler authenticates before routing.
+  const jobs = new Map(), cancelled = new Map();
+  const sessions = controller(source, enqueue, (_, headers) => authorized(headers.authorization));
   function endLogin() {
     clearTimeout(loginTimer);
     const current = login;
@@ -66,27 +66,34 @@ function createBridge({root = store, pair = false, play = playBell, source, enqu
   function clearJobs() {
     for (const job of jobs.values()) job.finish('cancelled');
     jobs.clear();
+    cancelled.clear();
     endLogin();
   }
   function authorized(header) {
     if (!equal(header, token && 'Bearer ' + token)) return false;
     // A separate --revoke invocation or re-pairing also invalidates an already running bridge.
-    if (!fs.existsSync(device) || !equal(fs.readFileSync(device, 'utf8'), token)) {
-      token = '';
-      clearJobs();
-      return false;
-    }
-    return true;
+    try {
+      if (equal(fs.readFileSync(device, 'utf8'), token)) return true;
+    } catch { /* Missing or unreadable registration. */ }
+    token = '';
+    clearJobs();
+    return false;
   }
   function sweep() {
+    const cutoff = Date.now() - 30 * 60_000;
     for (const [id, job] of jobs) {
-      if (job.finished && Date.now() - job.finished > 30 * 60_000) jobs.delete(id);
+      if (job.finished && job.finished < cutoff) jobs.delete(id);
     }
+    for (const [id, when] of cancelled) if (when < cutoff) cancelled.delete(id);
   }
   const timer = setInterval(sweep, 60_000).unref();
   const server = https.createServer({...tls, requestTimeout: 15000, headersTimeout: 5000, maxHeaderSize: 4096},
     async (req, res) => {
       const send = (status, data) => {
+        if (status === 200 && req.url !== '/pair' && !authorized(req.headers.authorization)) {
+          status = 403;
+          data = {error:'pair'};
+        }
         res.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
         res.end(JSON.stringify(data));
       };
@@ -136,10 +143,12 @@ function createBridge({root = store, pair = false, play = playBell, source, enqu
               if (m.method === 'account/login/completed' && login === client) endLogin();
             });
             const loggedIn = await client.connect();
+            if (!authorized(req.headers.authorization)) return fail(403, 'pair');
             if (loggedIn) endLogin();
             if (loggedIn || route === '/account') return send(200, {loggedIn});
             endLogin();
             const {verificationUrl, userCode} = await client.call('account/login/start', {type: 'chatgptDeviceCode'});
+            if (!authorized(req.headers.authorization)) return fail(403, 'pair');
             const url = new URL(verificationUrl);
             if (url.protocol !== 'https:' || !['auth.openai.com', 'chatgpt.com'].includes(url.host) || url.username ||
                 url.password || !userCode) return fail(502, 'login');
@@ -153,13 +162,20 @@ function createBridge({root = store, pair = false, play = playBell, source, enqu
         }
         if (!['/start', '/poll', '/cancel'].includes(route)) return fail(404, 'unknown');
         if (typeof body.id !== 'string' || !uuid.test(body.id)) return fail(400, 'format');
-        let job = jobs.get(body.id);
+        const id = body.id.toLowerCase();
+        let job = jobs.get(id);
+        // A small cancellation can arrive before a larger request on a different connection.
+        if (!job && route === '/cancel') {
+          cancelled.set(id, Date.now());
+          if (cancelled.size > 100) cancelled.delete(cancelled.keys().next().value);
+        }
+        if (cancelled.has(id)) return send(200, {revision:0, text:'', done:true, error:'cancelled'});
         if (route === '/start' && !job) {
           if (!validRequest(body)) return fail(400, 'format');
           sweep();
           if (jobs.size >= 100 || [...jobs.values()].filter(j => !j.finished).length >= 3) return fail(409, 'busy');
           job = new Job(cwd, body, Client);
-          jobs.set(body.id, job);
+          jobs.set(id, job);
         }
         if (!job) return fail(410, 'missing');
         if (route === '/cancel') job.finish('cancelled');

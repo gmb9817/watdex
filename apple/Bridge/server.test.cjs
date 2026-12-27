@@ -84,11 +84,45 @@ test('laptop queue and locate require explicit confirmation, scoped refs and rep
   input.confirmed = true;
   assert.equal((await post('v2/queue', input, token)).data.queued, true);
   assert.equal((await post('v2/queue', input, token)).status, 409);
+  assert.equal((await post('v2/queue', {...input, requestId:input.requestId.toUpperCase()}, token)).status, 409);
+  assert.equal((await post('v2/queue', {...input, requestId:[input.requestId]}, token)).status, 400);
   assert.deepEqual(queued, [[id, input.message]]);
   assert.equal((await post('bell', {}, token)).status, 400);
   assert.equal((await post('bell', {confirmed:true}, token)).data.bell, true);
   assert.equal((await post('bell', {confirmed:true}, token)).status, 429);
   assert.equal(rings, 1);
+});
+
+test('revoking a watch while refreshing the task list prevents queue submission', async t => {
+  const id = randomUUID(), queued = [];
+  let revoke = false;
+  const source = {
+    recent: async () => {
+      if (revoke) fs.unlinkSync(path.join(root, 'device'));
+      return [{id, title:'Local fixture', updated:120}];
+    }
+  };
+  const {root, post, pair} = await fixture(t, {source, enqueue:async (...args) => queued.push(args)});
+  const token = await pair();
+  const {ref} = (await post('v2/recent', {}, token)).data.items[0];
+  revoke = true;
+  const result = await post('v2/queue', {ref, message:'test', confirmed:true, requestId:randomUUID()}, token);
+  assert.deepEqual(queued, []);
+  assert.deepEqual(result, {status:403, data:{error:'pair'}});
+});
+
+test('revocation during a laptop read suppresses the pending reply', async t => {
+  const source = {
+    recent: async () => [{id:randomUUID(), title:'Local fixture', updated:120}],
+    latest: async () => {
+      fs.unlinkSync(path.join(root, 'device'));
+      return {summary:'private fixture', previous:[], state:'completed'};
+    }
+  };
+  const {root, post, pair} = await fixture(t, {source});
+  const token = await pair();
+  const {ref} = (await post('v2/recent', {}, token)).data.items[0];
+  assert.deepEqual(await post('v2/read', {ref}, token), {status:403, data:{error:'pair'}});
 });
 
 class Client {
@@ -125,10 +159,22 @@ test('only one job per request id, cancel persists and poll never restarts work'
   const body = {id:randomUUID(), question:'test', mode:'chat', history:[]};
   assert.equal((await post('start', body, token)).status, 200);
   assert.equal((await post('start', body, token)).status, 200);
+  assert.equal((await post('start', {...body, id:body.id.toUpperCase()}, token)).status, 200);
   assert.equal(starts, 1);
   assert.equal((await post('cancel', {id:body.id}, token)).data.error, 'cancelled');
   assert.equal((await post('poll', {id:body.id}, token)).data.done, true);
   assert.equal(starts, 1);
+});
+
+test('a cancellation arriving ahead of a slow start never launches Codex', async t => {
+  let starts = 0;
+  const {post, pair} = await fixture(t, {Client:class extends Client { connect() { starts++; return true; } }});
+  const token = await pair(), id = randomUUID();
+  await post('cancel', {id}, token);
+  const reply = await post('start', {id, question:'late request', mode:'chat', history:[]}, token);
+  assert.equal(starts, 0);
+  assert.equal(reply.data.error, 'cancelled');
+  assert.equal((await post('poll', {id}, token)).data.done, true);
 });
 
 test('only scoped calls can request watch files and a completed answer replaces streaming text', async t => {
