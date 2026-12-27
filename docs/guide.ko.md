@@ -1,6 +1,8 @@
 # Watdex 사용 안내 · Galaxy Watch (Wear OS)
 
-워치에서 Watdex를 엽니다. 일반 설치판은 워치 대화, 파일, Watch MCP를 지원합니다. 노트북 세션 연결은 개인 빌드에서만 사용할 수 있습니다.
+Apple Watch를 사용한다면 [Apple Watch 설치 및 사용 안내](../apple/README.md)를 여세요.
+
+갤럭시 워치에서 파란색 `>_` 아이콘을 눌러 Watdex를 엽니다. 일반 설치판은 워치 대화, 파일, Watch MCP를 지원합니다. 노트북 세션 연결은 개인 빌드에서만 사용할 수 있습니다. 워치와 노트북의 대화 기록은 각각 따로 저장됩니다.
 
 ![홈, 작업 상태가 보이는 대화 목록, 답변 화면](../screens/watdex.png)
 

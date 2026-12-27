@@ -28,19 +28,22 @@ function exchange(ticket){
   fs.writeFileSync(deviceFile,key,{mode:0o600});return key;
 }
 function allowed(token){return fs.existsSync(deviceFile)&&equal(token,fs.readFileSync(deviceFile,'utf8'))}
-async function queue(id,message){
+async function queue(id,message,authorized){
   const opts={windowsHide:true,env:reader.cleanEnv(),timeout:15000,maxBuffer:262144,shell:false};
   const bin=reader.executable();
   const auth=await run(bin,['login','status'],opts);
   if(!/Logged in (?:using|with) ChatGPT/i.test(auth.stdout+auth.stderr))throw Error('login');
+  if(!authorized())return;
   await run(bin,['queue','--thread',id,'--message='+message],opts);
 }
-function controller(source=reader,enqueue=queue,auth=allowed){
+function controller(source=reader,enqueue,auth=allowed){
   let busy=false;
   const targets=new Map(),used=new Set();
   return async function handle(req,send){
     if(req.method!=='POST')return send(405,{error:'method'});
-    if(req.url!=='/v2/pair'&&!auth(req.headers['x-jimbot-device']))return send(403,{error:'pair'});
+    const authorized=()=>auth(req.headers['x-jimbot-device'],req.headers);
+    const denied=()=>send(403,{error:'pair'});
+    if(req.url!=='/v2/pair'&&!authorized())return denied();
     let raw='';req.setEncoding('utf8');
     for await(const part of req){raw+=part;if(raw.length>8192)return send(413,{error:'size'});}
     let input;
@@ -49,11 +52,14 @@ function controller(source=reader,enqueue=queue,auth=allowed){
     if(req.url==='/v2/pair'){
       const key=exchange(input.ticket);return key?send(200,{key}):send(403,{error:'ticket'});
     }
+    // Pairing can change while receiving the request or waiting for the CLI.
+    if(!authorized())return denied();
     if(busy)return send(409,{error:'busy'});
     busy=true;
     try{
       if(req.url==='/v2/recent'){
         const list=await source.recent();
+        if(!authorized())return denied();
         targets.clear();
         const items=list.map(t=>{
           const ref=random();targets.set(ref,{...t,until:Date.now()+15*60*1000});
@@ -63,17 +69,23 @@ function controller(source=reader,enqueue=queue,auth=allowed){
       }
       const target=targets.get(input.ref);
       if(!target||target.until<Date.now()||!reader.uuid.test(target.id))return send(410,{error:'refresh'});
-      if(req.url==='/v2/read')return send(200,await source.latest(target.id));
+      if(req.url==='/v2/read'){
+        const result=await source.latest(target.id);
+        return authorized()?send(200,result):denied();
+      }
       if(req.url!=='/v2/queue')return send(404,{error:'unknown'});
       if(input.confirmed!==true||typeof input.message!=='string'||!input.message.trim()||input.message.length>450||
-         /[\x00-\x1f]/.test(input.message)||!reader.uuid.test(input.requestId))return send(400,{error:'confirm'});
-      if(used.has(input.requestId))return send(409,{error:'duplicate'});
+         /[\x00-\x1f]/.test(input.message)||typeof input.requestId!=='string'||!reader.uuid.test(input.requestId))return send(400,{error:'confirm'});
+      const requestId=input.requestId.toLowerCase();
+      if(used.has(requestId))return send(409,{error:'duplicate'});
       const visible=await source.recent();
+      if(!authorized())return denied();
       if(!visible.some(t=>t.id===target.id))return send(410,{error:'refresh'});
-      used.add(input.requestId);
+      used.add(requestId);
       if(used.size>100)used.delete(used.values().next().value);
-      await enqueue(target.id,input.message.trim());
-      return send(200,{queued:true});
+      const submit=enqueue||((id,message)=>queue(id,message,authorized));
+      await submit(target.id,input.message.trim());
+      return authorized()?send(200,{queued:true}):denied();
     }finally{busy=false}
   };
 }
