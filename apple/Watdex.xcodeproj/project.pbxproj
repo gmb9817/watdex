@@ -1,0 +1,217 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A00000000000000000000002 = { CreatedOnToolsVersion = 16.0; };
+					B00000000000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = A00000000000000000000002;
+					};
+				};
+			};
+			buildConfigurationList = A00000000000000000000010;
+			developmentRegion = ko;
+			knownRegions = (ko, Base, en);
+			mainGroup = A00000000000000000000003;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A00000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A00000000000000000000002 /* Watdex */, B00000000000000000000001 /* WatdexUITests */);
+		};
+		A00000000000000000000002 /* Watdex */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000011;
+			buildPhases = (
+				A00000000000000000000008 /* Sources */,
+				A00000000000000000000009 /* Frameworks */,
+				A0000000000000000000000A /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				A00000000000000000000006 /* Watch */,
+				A00000000000000000000007 /* Core */,
+			);
+			name = Watdex;
+			packageProductDependencies = ();
+			productName = Watdex;
+			productReference = A00000000000000000000005;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000006 /* Watch */,
+				A00000000000000000000007 /* Core */,
+				B00000000000000000000002 /* UITests */,
+				A0000000000000000000000B /* Watch.xcconfig */,
+				A00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (A00000000000000000000005 /* Watdex.app */, B00000000000000000000003 /* WatdexUITests.xctest */);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000005 /* Watdex.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Watdex.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		A00000000000000000000006 /* Watch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000007 /* Core */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Core;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000008 /* Sources */ = { isa = PBXSourcesBuildPhase; files = (); };
+		A00000000000000000000009 /* Frameworks */ = { isa = PBXFrameworksBuildPhase; files = (); };
+		A0000000000000000000000A /* Resources */ = { isa = PBXResourcesBuildPhase; files = (); };
+		A0000000000000000000000B /* Watch.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Watch.xcconfig;
+			sourceTree = "<group>";
+		};
+		A00000000000000000000010 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A00000000000000000000012, A00000000000000000000013);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000011 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A00000000000000000000014, A00000000000000000000015);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A00000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = watchos;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A00000000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A0000000000000000000000B;
+			buildSettings = {};
+			name = Debug;
+		};
+		A00000000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A0000000000000000000000B;
+			buildSettings = {};
+			name = Release;
+		};
+		B00000000000000000000001 /* WatdexUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000008;
+			buildPhases = (B00000000000000000000004 /* Sources */);
+			buildRules = ();
+			dependencies = (B00000000000000000000005);
+			fileSystemSynchronizedGroups = (B00000000000000000000002 /* UITests */);
+			name = WatdexUITests;
+			productName = WatdexUITests;
+			productReference = B00000000000000000000003;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		B00000000000000000000002 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000003 /* WatdexUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = WatdexUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B00000000000000000000004 /* Sources */ = { isa = PBXSourcesBuildPhase; files = (); };
+		B00000000000000000000005 = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000002;
+			targetProxy = B00000000000000000000006;
+		};
+		B00000000000000000000006 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000002;
+			remoteInfo = Watdex;
+		};
+		B00000000000000000000008 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (B00000000000000000000009, B0000000000000000000000A);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B00000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.jimbot.watdex.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = Watdex;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		B0000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.jimbot.watdex.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_TARGET_NAME = Watdex;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}

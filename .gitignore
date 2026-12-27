@@ -24,3 +24,11 @@ watch-sign-pass
 paired
 ticket
 session
+
+# Xcode and Swift Package Manager
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+apple/.build/
+apple/.swiftpm/
